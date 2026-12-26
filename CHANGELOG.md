@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- macOS wheels for Intel (x86_64, macOS 11 or later), with TLS and SRTP as on Apple Silicon. The `stt` and `tts` extras go up to Python 3.13 there: onnxruntime has no wheels for an Intel Mac on newer ones.
+
 ## 0.1.38
 
 - `inband` and `rfc4733` digits sent close together in one call all arrive: they wait for each other. The RTP events went out in place of the audio, so the tones that met them were lost, while `call.dtmf_sent` listed them. Digits that waited and are then refused come as `AsyncPhone.Warning`, since `dtmf()` has already returned.

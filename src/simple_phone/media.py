@@ -21,6 +21,7 @@ import asyncio
 import contextlib
 import math
 import os
+import platform
 import random
 import sys
 import time
@@ -400,10 +401,12 @@ async def _pieces(call, segmenter):
 
 def missing_engine(name, extra):
     """The error for a speech engine that is not installed."""
-    if sys.version_info >= (3, 15):  # the extras install nothing here
+    intel_mac = sys.platform == "darwin" and platform.machine() == "x86_64"
+    last = 13 if intel_mac else 14
+    if sys.version_info >= (3, last + 1):  # the extras install nothing here
         return RuntimeError(
-            f"{name} needs Python 3.14 or older: onnxruntime, which it depends"
-            " on, has no wheel for 3.15 yet"
+            f"{name} needs Python 3.{last} or older on this system: onnxruntime,"
+            " which it depends on, has no wheel for newer ones"
         )
     return RuntimeError(f"{name} is not installed: pip install 'simple-phone[{extra}]'")
 

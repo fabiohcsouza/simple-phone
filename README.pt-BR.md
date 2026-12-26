@@ -13,7 +13,7 @@ Telefone SIP para testar chamadas, como comando e como biblioteca Python. O PJSI
 
 ## Instalar
 
-Linux x86_64, Windows x64 e macOS em Apple Silicon (arm64, macOS 11 ou mais novo), Python 3.11 a 3.15 (os extras `stt` e `tts` até a 3.14: o onnxruntime, de que os dois precisam, ainda não tem wheels para a 3.15; lá eles não instalam nada, e os motores dizem o motivo). No Linux, a única biblioteca do sistema de que ele precisa é a ALSA, que todo desktop Linux tem. O SIP vai por UDP, TCP e TLS, com SRTP.
+Linux x86_64, Windows x64 e macOS 11 ou mais novo em Apple Silicon e Intel, Python 3.11 a 3.15 (os extras `stt` e `tts` até a 3.14, ou 3.13 em um Mac Intel: o onnxruntime, de que os dois precisam, não tem wheels para as mais novas; lá eles não instalam nada, e os motores dizem o motivo; no Mac eles pedem macOS 13 no Intel e 14 no Apple Silicon). No Linux, a única biblioteca do sistema de que ele precisa é a ALSA, que todo desktop Linux tem. O SIP vai por UDP, TCP e TLS, com SRTP.
 
 ```bash
 pip install simple-phone                  # ou: uv add simple-phone

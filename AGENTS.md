@@ -4,7 +4,7 @@ Notes for coding agents (and people) working in this repository.
 
 ## What this is
 
-`simple-phone`: a SIP test phone. The Python package bundles PJSUA2 (PJSIP 2.18), compiled into the wheel, and adds an async API (`AsyncPhone`, `Call`, typed events) and a command (`simple-phone`). It targets Linux x86_64, Windows x64 and macOS arm64, Python 3.11 to 3.15. Keep the code valid on 3.11: ruff targets py311, and newer APIs need a version check. The license is GPL-2.0-or-later, because PJSIP is linked in.
+`simple-phone`: a SIP test phone. The Python package bundles PJSUA2 (PJSIP 2.18), compiled into the wheel, and adds an async API (`AsyncPhone`, `Call`, typed events) and a command (`simple-phone`). It targets Linux x86_64, Windows x64 and macOS (arm64 and x86_64), Python 3.11 to 3.15. Keep the code valid on 3.11: ruff targets py311, and newer APIs need a version check. The license is GPL-2.0-or-later, because PJSIP is linked in.
 
 Read [docs/architecture.md](docs/architecture.md) before changing anything under `src/simple_phone/core/`. The public API is described in [docs/api.md](docs/api.md) and the command in [docs/cli.md](docs/cli.md); update them, and their `.pt-BR.md` copies, with the code. `skills/simple-phone/` is the skill that teaches an agent to use the library: copy `docs/api.md` and `docs/cli.md` into its `references/` (`check.sh` fails when they differ), and update `SKILL.md` when a pattern or a gotcha changes.
 
@@ -63,6 +63,6 @@ Run Python with `.venv/bin/python`, not `uv run`. `uv run` may rebuild the nativ
 
 - Codecs: only PJSIP's built-in ones (no opus). TLS is Schannel, the system's: it ignores certificate files.
 - The tests run as on Linux; the ALSA sound-card tests are skipped.
-- macOS: `scripts/build_pjsip.sh` builds PJSIP with CoreAudio (keep it free of GNU-only tools); cibuildwheel does it on `macos-15`, arm64 only. No opus. CI has no sound card there.
+- macOS: `scripts/build_pjsip.sh` builds PJSIP with CoreAudio (keep it free of GNU-only tools); cibuildwheel does it on `macos-15` (arm64) and `macos-15-intel` (x86_64). No opus. CI has no sound card there.
 - Android: `PJSIP_TARGET` in `scripts/build_pjsip.sh`, tested on the emulator by `android.yml`, which does not hold a release. Python loads the extension with `dlopen`, so PJLIB never gets the JVM: anything of PJSIP that calls Java (the JNI sound device, its GUID generator) crashes until the pointer is handed over.
 - WSL with `networkingMode=mirrored` makes Windows refuse UDP ports from 46000 up: tests that use them fail on such a host, not on CI.

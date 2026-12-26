@@ -88,12 +88,22 @@ class MissingEngineTest(unittest.TestCase):
     def test_the_error_says_how_to_get_the_engine_or_why_it_cannot_be(self):
         gone = mock.patch.dict("sys.modules", {"faster_whisper": None, "piper": None})
         for engine, extra in ((WhisperSTT(), "stt"), (PiperTTS(), "tts")):
-            for version, expected in (
-                ((3, 14), rf"simple-phone\[{extra}\]"),
-                ((3, 15), "Python 3.14 or older"),
+            install = rf"simple-phone\[{extra}\]"
+            for system, machine, version, expected in (
+                ("linux", "x86_64", (3, 14), install),
+                ("linux", "x86_64", (3, 15), "Python 3.14 or older"),
+                ("darwin", "arm64", (3, 14), install),
+                ("darwin", "x86_64", (3, 13), install),
+                ("darwin", "x86_64", (3, 14), "Python 3.13 or older"),
             ):
-                python = mock.patch("simple_phone.media.sys.version_info", version)
-                with self.subTest(extra=extra, version=version), gone, python:
+                here = mock.patch.multiple(
+                    "simple_phone.media.sys", platform=system, version_info=version
+                )
+                cpu = mock.patch(
+                    "simple_phone.media.platform.machine", return_value=machine
+                )
+                case = {"extra": extra, "system": system, "version": version}
+                with self.subTest(**case, machine=machine), gone, here, cpu:
                     self.assertRaisesRegex(RuntimeError, expected, engine._load)
 
 

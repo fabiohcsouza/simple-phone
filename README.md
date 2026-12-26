@@ -13,7 +13,7 @@ A SIP phone for testing calls, as a command and as a Python library. PJSIP 2.18 
 
 ## Install
 
-Linux x86_64, Windows x64 and macOS on Apple Silicon (arm64, macOS 11 or later), Python 3.11 to 3.15 (the `stt` and `tts` extras up to 3.14: onnxruntime, which both need, has no wheels for 3.15 yet, so there they install nothing and the engines say why). On Linux the only system library it needs is ALSA, which every Linux desktop has. SIP runs over UDP, TCP and TLS, with SRTP.
+Linux x86_64, Windows x64 and macOS 11 or later on Apple Silicon and Intel, Python 3.11 to 3.15 (the `stt` and `tts` extras up to 3.14, or 3.13 on an Intel Mac: onnxruntime, which both need, has no wheels for newer ones, so there they install nothing and the engines say why; on a Mac they need macOS 13 on Intel, 14 on Apple Silicon). On Linux the only system library it needs is ALSA, which every Linux desktop has. SIP runs over UDP, TCP and TLS, with SRTP.
 
 ```bash
 pip install simple-phone                  # or: uv add simple-phone

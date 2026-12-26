@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-26
+
+- Did: macOS wheels for Intel, from the `macos-15-intel` runner; `archs` is now the runner's own. Why: Sonare ships for both kinds of Mac.
+- Did: the `stt` and `tts` extras stop at Python 3.13 on an Intel Mac, and the engines say so. Why: onnxruntime 1.23.2 is the last one with wheels there, and it has none for 3.14, so the whole install would fail.
+
 ## 2026-12-23
 
 - Bug: the in-band digit of `test_gather_listen_and_inband_dtmf` was not heard, once, on macOS → the test sent the 0.1 s tone before the tap that listens was in place, and a pause of 0.15 s of the machine between the two loses all of it → start to listen before what must be heard; the order is now fixed, in the same test.

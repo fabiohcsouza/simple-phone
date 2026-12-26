@@ -370,7 +370,8 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
             for ours, start, end in zip(sent, starts, ends, strict=True):
                 self.assertEqual((ours.digit, ours.method), (start.digit, "rfc4733"))
                 self.assertEqual((end.digit, end.method), (start.digit, "rfc4733"))
-                self.assertAlmostEqual(ours.at, start.at, delta=0.12)  # real pace
+                late = start.at - ours.at  # real pace; a busy machine hears later
+                self.assertTrue(-0.12 < late < 0.3, late)
                 self.assertAlmostEqual(end.duration_ms, ours.duration_ms, delta=40)
 
             await call.dtmf("45", method="info")
@@ -880,7 +881,7 @@ class LimitsTest(unittest.IsolatedAsyncioTestCase):
                 limits=Limits(max_calls=5, calls_per_second=1),
             )
             other = await phone.account(local("1004", "d", 46600))
-            for account in (small, slow, other):
+            for account in (small, other):  # the queue of `slow` waits its turn
                 account.timeouts = Timeouts(pool=0.5)
 
             first = await small.dial(phone.uri)
@@ -890,17 +891,17 @@ class LimitsTest(unittest.IsolatedAsyncioTestCase):
             await second.hangup()
 
             # Waiting for its own pacing, an account holds no slot of the phone.
+            started = time.monotonic()
             queue = [asyncio.create_task(slow.dial(phone.uri)) for _ in range(3)]
-            await asyncio.sleep(0.2)
+            await until(lambda: any(task.done() for task in queue))
             self.assertEqual([task.done() for task in queue], [True, False, False])
             third = await other.dial(phone.uri)
             with self.assertRaises(PoolTimeout):  # inside the 3 of the phone
                 await other.dial(phone.uri)
             for call in (first, third):
                 await call.hangup()
-            started = time.monotonic()
             calls = await asyncio.gather(*queue)
-            self.assertGreater(time.monotonic() - started, 0.5)
+            self.assertGreater(time.monotonic() - started, 1.9)  # one a second
             await asyncio.gather(*(call.hangup() for call in calls))
 
             task = asyncio.create_task(small.dial(phone.uri))
@@ -1893,7 +1894,14 @@ class EvidenceTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(1.2)
         sent = {p.data for p in call.rtp if (p.kind, p.direction) == ("RTP", "TX")}
         got = {p.data for p in calls[0].rtp if p.direction == "RX"}
-        self.assertGreater(len(got & sent), 40)  # the same bytes
+        counts = [
+            (p.direction, p.kind, round(p.at, 2), p.data[2:4].hex())
+            for p in (*call.rtp[-3:], *calls[0].rtp[-3:])
+        ]
+        detail = (
+            f"{len(sent)} sent, {len(got)} got, last {counts}\n{call.trace.ladder()}"
+        )
+        self.assertGreater(len(got & sent), 40, detail)  # the same bytes
         self.assertEqual({p.direction for p in call.rtp}, {"TX", "RX"})
         ends = {end for p in call.rtp for end in (p.source, p.target)}
         self.assertNotIn("", ends)

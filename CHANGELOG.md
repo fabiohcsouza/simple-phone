@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.40
 
 - The SIP trace keeps every byte of a message: `message.body` (`bytes`) and `message.bodies`, a list of `Body` with `content_type`, `data` and `disposition`, also read the parts of a multipart. A message with a binary body, such as ISUP, was cut at its first NUL, and `call.trace.save()` failed on it.
 - `message.has_sdp`, and the `(SDP)` of the ladder, see an SDP inside a multipart. A header folded over several lines is read whole.
-- `message.truncated` is gone: no message is cut any more.
+- **Breaking:** `message.truncated` is gone: no message is cut any more.
 - The command no longer stops on text of the other side that looks like its own markup, such as `[/red]` in a reason phrase, and `--trace` shows an IPv6 address such as `[fd00::1]:5060`, which it left out.
 
 ## 0.1.39

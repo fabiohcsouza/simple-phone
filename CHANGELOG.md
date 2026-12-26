@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.39
 
 - macOS wheels for Intel (x86_64, macOS 11 or later), with TLS and SRTP as on Apple Silicon. The `stt` and `tts` extras go up to Python 3.13 there: onnxruntime has no wheels for an Intel Mac on newer ones.
 

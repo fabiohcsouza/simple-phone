@@ -33,12 +33,14 @@ from .publishing import Publishing
 from .recording import Recording
 from .renewals import Renewals
 from .sdp import codec_names
-from .sip import dialog_state, parse_trace
+from .sip import SipMessage, dialog_state
 
 DEFAULT_CAPTURE, DEFAULT_PLAYBACK = -1, -2
 UNPUBLISH_WAIT = 1  # s, for the server to answer the last PUBLISH of an account
 CLOSING_LINES = 20  # of PJSIP's log kept while it closes
 LOST_DIRECTION = {1: "capture", 2: "playback"}  # pjmedia_dir
+# pjsua_msg_logger in pjsua_core.c: the message itself comes from captureSip()
+SIP_LOG = re.compile(r"\A[\d:.]+\s+pjsua_core\.c[\s.!]+[TR]X \d+ bytes ")
 # create_dtmf_payload() in PJMEDIA's stream.c; Windows prints %p without 0x
 SENT_DIGIT = re.compile(r"\bstrm(?:0x)?([0-9A-Fa-f]+).*Sending DTMF digit id (.)")
 
@@ -80,21 +82,7 @@ class LogWriter(pj.LogWriter):
         if endpoint is None:
             return
         try:
-            msg = parse_trace(entry.msg)
-            if msg is not None:
-                identity = endpoint.sip_identity(msg)
-                kind = C.Sip if identity["ref"] else P.Sip
-                endpoint.emit(kind, message=msg, call_id=msg.call_id, **identity)
-                if msg.cseq_method == "PUBLISH":
-                    endpoint.publishing.message(msg)
-                blf = dialog_state(msg)
-                if blf is not None:
-                    uri, state, body = blf
-                    owner = identity["account_id"] or endpoint.config.account_id
-                    endpoint.emit(
-                        P.DialogState, uri=uri, state=state, body=body, account_id=owner
-                    )
-            else:
+            if not SIP_LOG.match(entry.msg):
                 endpoint.stream_log(entry.msg)
                 endpoint.publish_log(entry.msg)
                 endpoint.renewals.log(entry.msg)
@@ -209,6 +197,25 @@ class Endpoint:
             account_id, code, reason = failure
             self.emit(P.PublishFailed, code=code, reason=reason, account_id=account_id)
 
+    def sip_message(self, sent, transport, peer, data):
+        """captureSip() calls it with each message PJSIP sends or receives."""
+        msg = SipMessage(
+            direction="TX" if sent else "RX",
+            transport=transport,
+            peer=peer,
+            raw=data.decode("utf-8", "surrogateescape"),
+        )
+        identity = self.sip_identity(msg)
+        kind = C.Sip if identity["ref"] else P.Sip
+        self.emit(kind, message=msg, call_id=msg.call_id, **identity)
+        if msg.cseq_method == "PUBLISH":
+            self.publishing.message(msg)
+        blf = dialog_state(msg)
+        if blf is not None:
+            uri, state, body = blf
+            owner = identity["account_id"] or self.config.account_id
+            self.emit(P.DialogState, uri=uri, state=state, body=body, account_id=owner)
+
     def sip_identity(self, msg):
         """Resolve the local leg, including two local accounts sharing a Call-ID."""
         owner, ref = self._leg(msg, self._local_owner(msg))
@@ -290,6 +297,8 @@ class Endpoint:
             config.medConfig.txDropPct = opt.tx_drop_pct
             config.medConfig.ecTailLen = opt.ec_tail
             self.lib.libInit(config)
+            if status := pj.captureSip(self.sip_message):
+                raise RuntimeError(f"no SIP trace: {self.lib.utilStrError(status)}")
             # process-wide too: always set, so none leaks to the next phone
             pj.setSipTimers(
                 opt.sip_t1_ms, opt.sip_t2_ms, opt.sip_t4_ms, opt.sip_timeout_ms
@@ -324,6 +333,7 @@ class Endpoint:
             gc.collect()
         finally:
             self.lib.libDestroy()
+            pj.captureSip(None)
             self.created = False
             # Endpoint is a native singleton. libDestroy alone does not delete
             # the C++ object; break the writer/endpoint cycle before another start.

@@ -86,7 +86,7 @@ simple-phone call 1002 --server pbx --user 1001 --media wav --wav reference.wav 
 | `--header 'Nome: valor'` | Header extra, repetível (`call`, `options`, `message`) | |
 | `--dtmf`, `--dtmf-delay` | Dígitos RFC 4733, enviados tantos segundos após o atendimento (`call`, `answer`) | nenhum, 2 |
 | `--json ARQUIVO` | Salva o relatório completo | |
-| `--save-trace ARQUIVO` | Salva as mensagens SIP da chamada sem senhas e chaves: texto, ou uma captura [reconstruída do log](api.pt-BR.md#evidências) quando ARQUIVO termina em `.pcapng` | |
+| `--save-trace ARQUIVO` | Salva as mensagens SIP da chamada sem senhas e chaves: texto, ou uma captura [reconstruída das mensagens](api.pt-BR.md#evidências) quando ARQUIVO termina em `.pcapng` | |
 | `--trace`, `--stats`, `-v` | Uma linha por mensagem SIP; contadores RTP a cada segundo; log do PJSIP | desligado |
 
 As flags têm precedência sobre o perfil, e `--set` sobre os dois. `--set` lê valores JSON: números, `true`/`false`, listas.

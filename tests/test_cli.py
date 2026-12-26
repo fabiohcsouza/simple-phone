@@ -3,22 +3,29 @@ import io
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import wave
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 from rich.console import Console
 
 from simple_phone import Settings, cli
+from simple_phone.core.sip import SipMessage
 from simple_phone.media import noise, save_wav, silence
 
 # Plain text wherever the tests run: a terminal, or FORCE_COLOR, adds colour
 # codes that the assertions on the output do not expect.
-cli.console = Console(highlight=False, force_terminal=False, color_system=None)
+cli.console = Console(
+    highlight=False, emoji=cli.console._emoji, force_terminal=False, color_system=None
+)
 for name in ("FORCE_COLOR", "TTY_COMPATIBLE"):  # the commands run as subprocesses
     os.environ.pop(name, None)
 
@@ -569,6 +576,69 @@ class SoundCardTest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("capture_device=99: no such audio device", output)
         self.assertNotIn("Traceback", output)
+
+
+class StrangeReasonTest(unittest.TestCase):
+    def test_a_reason_with_markup_and_a_byte_that_is_not_utf_8(self):
+        raw = "SIP/2.0 480 N\udce3o [/red]\r\nCSeq: 1 INVITE\r\n\r\n"
+        message = SipMessage("RX", "UDP", "10.0.0.1:5060", raw)
+        out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+        Console(file=out, width=200).print(
+            cli.sip_line(SimpleNamespace(message=message))
+        )
+        out.seek(0)
+        self.assertIn("480 N\\xe3o [/red]", out.read())
+
+    def test_an_ipv6_peer_and_an_emoji_code_stay_as_they_are(self):
+        raw = "SIP/2.0 480 :smile:\r\nCSeq: 1 INVITE\r\n\r\n"
+        message = SipMessage("RX", "UDP", "[fd00::1]:5060", raw)
+        with cli.console.capture() as shown:
+            cli.console.print(cli.sip_line(SimpleNamespace(message=message)))
+        self.assertIn("[fd00::1]:5060 ", shown.get())
+        self.assertIn(":smile:", shown.get())
+
+    def test_received_digits_that_look_like_markup(self):
+        report = mock.Mock(amd=None, ended_by=None, reason="OK", raw={})
+        call = SimpleNamespace(timeline=[], dtmf_received="[/]")
+        table = cli.Table()
+        cli.report_rows(table, call, report)
+        with cli.console.capture() as shown:
+            cli.console.print(table)
+        self.assertIn("[/]", shown.get())
+
+    def test_every_command_shows_a_refusal_with_markup(self):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(sock.close)
+        sock.bind(("127.0.0.1", 0))
+
+        def refuse():
+            with contextlib.suppress(OSError):
+                while True:
+                    data, peer = sock.recvfrom(65535)
+                    first, *lines = data.decode().split("\r\n")
+                    if first.startswith("ACK"):
+                        continue
+                    same = ("via:", "from:", "to:", "call-id:", "cseq:")
+                    kept = [x for x in lines if x.lower().startswith(same)]
+                    kept = [f"{x};tag=1" if x[:3] == "To:" else x for x in kept]
+                    answer = ["SIP/2.0 403 No [/red]", *kept, "Content-Length: 0"]
+                    sock.sendto("\r\n".join([*answer, "", ""]).encode(), peer)
+
+        threading.Thread(target=refuse, daemon=True).start()
+        port = str(sock.getsockname()[1])
+        account = ["--server", "127.0.0.1", "--port", port, "--user", "1001"]
+        account += [*PORT, "--timeout", "5"]
+        target = f"sip:x@127.0.0.1:{port}"
+        for command in (
+            ["call", target, "--no-register", "--trace"],
+            ["call", target],
+            ["doctor"],
+        ):
+            with self.subTest(command=command):
+                out = io.StringIO()
+                with mock.patch.object(cli, "console", Console(file=out, width=200)):
+                    self.assertEqual(cli.main([*command, *account]), 1)
+                self.assertIn("No [/red]", out.getvalue())
 
 
 if __name__ == "__main__":

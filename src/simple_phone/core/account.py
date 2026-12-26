@@ -12,7 +12,7 @@ ACTIVITY_NAMES = {number: name for name, number in ACTIVITIES.items()}
 
 class Buddy(pj.Buddy):
     """Someone this account watches (presence SUBSCRIBE) or types to.
-    Dialog state (BLF) comes from the NOTIFYs themselves: see LogWriter."""
+    Dialog state (BLF) comes from the NOTIFYs themselves: see Endpoint.sip_message."""
 
     def __init__(self, account, uri, presence=False, dialog=False):
         super().__init__()

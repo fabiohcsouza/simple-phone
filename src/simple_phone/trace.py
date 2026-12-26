@@ -11,8 +11,8 @@ from pathlib import Path
 
 REMOVED = "<removed>"
 PCAP_NOTE = (
-    "Rebuilt by simple-phone from the PJSIP log, not captured on the wire: "
-    "addresses and times are the log's, every message is written as UDP, "
+    "Rebuilt by simple-phone from the messages PJSIP sent and received, not "
+    "captured on the wire: times are PJSIP's, every message is written as UDP, "
     "and passwords and keys may have been removed. RTP and RTCP, if any, are "
     "copies PJSIP's media transport made of each packet, SRTP decrypted."
 )
@@ -25,7 +25,17 @@ _SECRETS = (
     (re.compile(r"(?im)^(a=crypto:.*?inline:)\S+"), rf"\1{REMOVED}"),  # SRTP key
     (re.compile(r"(?im)^(a=ice-pwd:)\S+"), rf"\1{REMOVED}"),
 )  # fmt: skip
+_UNPRINTABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _LENGTH = re.compile(r"(?im)^(content-length|l)(\s*:\s*)\d+")
+
+
+def printable(raw: str) -> str:
+    """Text safe to print and to write as UTF-8: a binary byte shows as \\xff."""
+    text = raw.replace("\r\n", "\n").encode("utf-8", "surrogateescape")
+    return _UNPRINTABLE.sub(
+        lambda found: f"\\x{ord(found[0]):02x}",
+        text.decode("utf-8", "backslashreplace"),
+    )
 
 
 def redact(raw: str) -> str:
@@ -37,7 +47,9 @@ def redact(raw: str) -> str:
         clean = pattern.sub(replacement, clean)
     head, separator, body = clean.partition("\r\n\r\n")
     if clean != raw and separator and body:
-        head = _LENGTH.sub(rf"\g<1>\g<2>{len(body.encode())}", head)
+        head = _LENGTH.sub(
+            rf"\g<1>\g<2>{len(body.encode('utf-8', 'surrogateescape'))}", head
+        )
     return head + separator + body
 
 
@@ -58,9 +70,10 @@ class Trace(list):
         start = self[0].at if self else 0.0
         width = max((len(m.label) for m in self), default=0)
         return "\n".join(
-            f"{m.at - start:8.3f}  {'-->' if m.direction == 'TX' else '<--'}  "
-            f"{m.label:<{width}}  {m.transport} {m.peer}"
-            + ("  (cut short in the log)" if m.truncated else "")
+            printable(
+                f"{m.at - start:8.3f}  {'-->' if m.direction == 'TX' else '<--'}  "
+                f"{m.label:<{width}}  {m.transport} {m.peer}"
+            )
             for m in self
         )
 
@@ -71,13 +84,13 @@ class Trace(list):
             raw = redact(message.raw) if redact_secrets else message.raw
             arrow = "sent to" if message.direction == "TX" else "received from"
             parts.append(f"--- {index + 1}: {arrow} {message.transport} {message.peer}")
-            parts.append(raw.replace("\r\n", "\n").rstrip("\n"))
+            parts.append(printable(raw).rstrip("\n"))
             parts.append("")
         return "\n".join(parts)
 
     def save(self, path, redact_secrets: bool = True, rtp=()) -> Path:
         """Write the trace to `path`: a .pcapng capture for Wireshark, rebuilt
-        from the log and marked so, or text() for any other suffix. Secrets
+        from the messages and marked so, or text() for any other suffix. Secrets
         are removed unless redact_secrets=False. rtp: packets to put in the
         capture too (call.rtp)."""
         path = Path(path)
@@ -90,7 +103,7 @@ class Trace(list):
         return path
 
 
-# -- a capture rebuilt from the log (pcapng, raw IP packets) --
+# -- a capture rebuilt from the messages (pcapng, raw IP packets) --
 
 
 def _address(text):
@@ -104,7 +117,7 @@ def _address(text):
 
 def _local(trace):
     """Our address: the top Via of a request we sent, or of a response we
-    received. The log names only the other side."""
+    received. PJSIP names only the other side."""
     for message in trace:
         if (message.direction == "TX") == message.is_request:
             sent_by = message.headers.get("via", "").partition(";")[0].split()[-1:]
@@ -154,12 +167,12 @@ def _sip_datagrams(trace, redact_secrets):
     for message in trace:
         peer = _address(message.peer)
         if peer is None:
-            continue  # a peer the log did not name as address:port
+            continue  # a peer PJSIP did not name as address:port
         ours = local if local and local[0].version == peer[0].version else None
         ours = ours or (type(peer[0])(0), 5060)  # unknown: the unspecified address
         raw = redact(message.raw) if redact_secrets else message.raw
         ends = (ours, peer) if message.direction == "TX" else (peer, ours)
-        yield message.at, *ends, raw.encode()
+        yield message.at, *ends, raw.encode("utf-8", "surrogateescape")
 
 
 def _rtp_datagrams(packets):

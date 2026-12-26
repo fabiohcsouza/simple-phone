@@ -3,7 +3,9 @@ late messages. The far end is a bare socket that sends exactly what we tell it."
 
 import asyncio
 import socket
+import tempfile
 import unittest
+from pathlib import Path
 
 from test_api import local, until
 
@@ -61,10 +63,11 @@ class Peer:
             return True
         return False
 
-    def send(self, lines, address, body=""):
-        kind = ["Content-Type: application/sdp"] if body else []
-        text = [*lines, *kind, f"Content-Length: {len(body)}", "", body]
-        self.sock.sendto("\r\n".join(text).encode(), address)
+    def send(self, lines, address, body="", kind="application/sdp"):
+        data = body if isinstance(body, bytes) else body.encode()
+        kinds = [f"Content-Type: {kind}"] if data else []
+        head = [*lines, *kinds, f"Content-Length: {len(data)}", "", ""]
+        self.sock.sendto("\r\n".join(head).encode() + data, address)
 
     def answer(self, request, status, body="", tag="peer"):
         lines, address = request
@@ -177,3 +180,56 @@ class SignallingTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.2)  # what was on its way
         self.assertTrue(await self.peer.silence("SIP/2.0 200", 4.5))
         await self.hang_up(call)
+
+    async def test_the_trace_keeps_every_byte(self):
+        incoming = []
+        self.phone.on(AsyncPhone.Incoming)(lambda e: incoming.append(e.call))
+        isup = b"\x01\x00\x48\xff\r\n\r\n--\x00\r\n--x\n\xc3"
+        body = b"\r\n".join(
+            [
+                b"--cut-here",
+                b"Content-Type: application/ISUP;version=itu-t92+",
+                b"Content-Disposition: signal;handling=optional",
+                b"",
+                isup,
+                b"--cut-here",
+                b"Content-Type: application/sdp",
+                b"",
+                self.peer.sdp.encode(),
+                b"--cut-here--",
+                b"",
+            ]
+        )
+        invite, address = self.peer.invite("1001"), ("127.0.0.1", 5090)
+        kind = 'multipart/mixed;\r\n boundary="cut-here"'  # a folded header
+        self.peer.send(invite, address, body, kind)
+        await until(lambda: incoming)
+        call = incoming[0]
+        await call.answer()
+        ok, _ = await self.peer.receive("SIP/2.0 200")
+        self.peer.send(self.peer.ack(invite, ok), address)
+        await until(lambda: call.state == "CONFIRMED")
+        await self.hang_up(call)
+
+        received = call.trace[0]
+        self.assertEqual(received.body, body)
+        self.assertTrue(received.raw.startswith("INVITE sip:1001@127.0.0.1:5090"))
+        self.assertEqual(received.raw.encode("utf-8", "surrogateescape"), received.data)
+        self.assertTrue(received.has_sdp)
+        first, second = received.bodies
+        self.assertEqual(first.content_type, "application/ISUP;version=itu-t92+")
+        self.assertEqual(first.disposition, "signal;handling=optional")
+        self.assertEqual(first.data, isup)
+        self.assertEqual(second.data, self.peer.sdp.encode())
+        self.assertEqual(second.disposition, "")
+        answer = next(m for m in call.trace if m.code == 200)
+        self.assertEqual([b.content_type for b in answer.bodies], ["application/sdp"])
+        self.assertEqual(answer.bodies[0].data, answer.body)
+        self.assertEqual(call.trace[-1].bodies, [])
+
+        with tempfile.TemporaryDirectory() as folder:
+            capture = call.trace.save(Path(folder) / "call.pcapng")
+            self.assertIn(body, capture.read_bytes())
+            text = call.trace.save(Path(folder) / "call.txt").read_text()
+        self.assertIn("\\x01\\x00H\\xff", text)
+        self.assertIn("m=audio 45998", text)

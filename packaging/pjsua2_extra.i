@@ -566,3 +566,64 @@ PyObject *frameBytes(const pj::MediaFrame &frame)
         (const char *)frame.buf.data(), (Py_ssize_t)frame.buf.size());
 }
 %}
+
+%{
+static PyObject *sip_listener;  // called with each SIP message; see captureSip
+
+static void sip_captured(bool sent, const char *transport, const char *host,
+                         int port, const char *data, size_t size)
+{
+    char peer[PJ_INET6_ADDRSTRLEN + 10];
+    pj_str_t name = pj_str((char *)host);
+    pj_addr_str_print(&name, port, peer, sizeof(peer), 1);
+    PyGILState_STATE gil = PyGILState_Ensure();
+    if (sip_listener) {
+        PyObject *result = PyObject_CallFunction(
+            sip_listener, "NssN", PyBool_FromLong(sent), transport, peer,
+            PyBytes_FromStringAndSize(data, (Py_ssize_t)size));
+        if (!result)
+            PyErr_WriteUnraisable(sip_listener);
+        Py_XDECREF(result);
+    }
+    PyGILState_Release(gil);
+}
+
+static pj_bool_t sip_received(pjsip_rx_data *rdata)
+{
+    sip_captured(false, rdata->tp_info.transport->type_name,
+                 rdata->pkt_info.src_name, rdata->pkt_info.src_port,
+                 rdata->msg_info.msg_buf, rdata->msg_info.len);
+    return PJ_FALSE;  // go on to the other modules
+}
+
+static pj_status_t sip_sent(pjsip_tx_data *tdata)
+{
+    sip_captured(true, tdata->tp_info.transport->type_name,
+                 tdata->tp_info.dst_name, tdata->tp_info.dst_port,
+                 tdata->buf.start, tdata->buf.cur - tdata->buf.start);
+    return PJ_SUCCESS;
+}
+
+// Where PJSUA's own logger of messages sits: next to the transport.
+static pjsip_module sip_capture = {
+    NULL, NULL, { (char *)"mod-simple-phone-sip", 20 }, -1,
+    PJSIP_MOD_PRIORITY_TRANSPORT_LAYER - 1, NULL, NULL, NULL, NULL,
+    &sip_received, &sip_received, &sip_sent, &sip_sent, NULL
+};
+%}
+
+// listener(sent, transport, peer, data) gets every SIP message as it was sent
+// or received, in the thread that did it. Call after libInit, and with None
+// after libDestroy, which takes the module out. Returns PJSIP's status.
+%nothread captureSip;
+%inline %{
+int captureSip(PyObject *listener)
+{
+    Py_XDECREF(sip_listener);
+    sip_listener = listener == Py_None ? NULL : listener;
+    Py_XINCREF(sip_listener);
+    if (sip_listener && sip_capture.id < 0)
+        return pjsip_endpt_register_module(pjsua_get_pjsip_endpt(), &sip_capture);
+    return PJ_SUCCESS;
+}
+%}

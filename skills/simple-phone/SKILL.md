@@ -202,6 +202,7 @@ await phone.set_presence(True, activity="busy")  # or "away"; Presence.activity 
 - **A REGISTER 401 or 407 that reaches you is final.** PJSUA already answered the challenge: the password or `auth_user` is wrong.
 - **`ANSWERED` does not mean audible.** RTP can carry silence. To prove audio both ways, run `simple-phone answer --media echo` on one side and send a WAV with `--record back.wav` from the other.
 - **`hold()` and `unhold()` wait for the re-INVITE answer.** Await one before the other.
+- **A SIP message may be binary.** Read `message.bodies` (`content_type`, `data` as `bytes`), not `raw`, for anything but text: ISUP, for one.
 - **The trace of a call you hung up is complete a moment later.** PJSIP ends the call first and sends the last messages (a `CANCEL`, its `487` and `ACK`) afterwards: `await asyncio.sleep(0.2)` before `call.trace.save()` or a check of `trace.flow()`.
 - **Some settings belong to the process, not the account:** `user_agent`, `compact_headers`, `qos`, `ptime`, `vad`, the jitter buffer, `rx_drop_pct`/`tx_drop_pct` and the `sip_*_ms` timers. Every account of the phone shares them, and `phone.account()` with a different value raises `ValueError` ("shared by all accounts, set on the phone"). Simulated loss therefore drops packets on both local accounts.
 - **Each account has its own SIP port**, the next free one after the first account's `local_port`. A call to a number no account has (a DID the PBX puts in To) goes to the account whose port it reached, so open every account's port in the firewall.
@@ -219,7 +220,7 @@ await phone.set_presence(True, activity="busy")  # or "away"; Presence.activity 
 Catch by kind, never by message: every error is a `PhoneError` with a stable `kind` and, when PJSIP raised it, `native.status`. `PortInUse`, `TransportError` (e.g. TLS missing from the build), `AuthFailed` (REGISTER 401/403/407), `DeviceError`, `CapacityError`, `CallEnded` (an action on a finished call), `CallFailed`, `WaitTimeout`. `await phone.capabilities()` tells TLS, SRTP, video, codecs and limits before you try. The table is in [references/api.md](references/api.md).
 
 1. Run `simple-phone doctor --server ... --user ...`: versions, codecs, audio devices, NAT, REGISTER and an OPTIONS ping, in one go.
-2. Add `--trace` (every SIP message) and `--stats` (RTP counters as they happen) to the failing `call`, or in Python read `call.trace.flow()` (`['INVITE', '100', '180', '200', 'ACK', ...]`) and `call.history`. `call.trace.save("call.txt")` (or `.pcapng`, rebuilt from the log; CLI `--save-trace`) gives a file to hand over, without passwords.
+2. Add `--trace` (every SIP message) and `--stats` (RTP counters as they happen) to the failing `call`, or in Python read `call.trace.flow()` (`['INVITE', '100', '180', '200', 'ACK', ...]`) and `call.history`. `call.trace.save("call.txt")` (or `.pcapng`, rebuilt from the messages; CLI `--save-trace`) gives a file to hand over, without passwords.
 3. One-way audio: compare `remote_rtp` (from the SDP) with `source_rtp` (where packets really come from) in `report.raw["streams"]`. A difference means NAT; try `stun_servers` or `public_address`, or turn off `contact_rewrite`/`via_rewrite` to see what the SBC does without PJSUA's rewrites.
 4. A dead target takes 32 s to fail with 408. Lower `sip_timeout_ms` (and `sip_t1_ms`) to fail fast.
 

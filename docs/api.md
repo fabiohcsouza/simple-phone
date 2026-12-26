@@ -197,7 +197,7 @@ event = await call.wait_for(Call.Sip, lambda e: e.message.code == 183, timeout=1
 |---|---|
 | `Call.StateChanged` | `state`, `code`, `reason` |
 | `Call.Answered`, `Call.Ended` | `Ended.report` |
-| `Call.Sip` | `message`: `method`, `code`, `headers`, `raw`, `direction` |
+| `Call.Sip` | `message`: `method`, `code`, `headers`, `raw`, `body`, `bodies`, `direction` |
 | `Call.Rtp` | With `capture_rtp`: `packets`, the ones since the last event. Every `stats_interval`, and once more at the end |
 | `Call.Dtmf` | A digit received, when it starts: `digit`, `method` (`rfc4733` or `info`; tones inside the audio are not detected) |
 | `Call.DtmfEnded` | The same digit, when it ends: `digit`, `method`, `duration_ms` (`None` when the far end does not say it or its end was lost) |
@@ -332,7 +332,15 @@ call.trace.save("all.pcapng", rtp=call.rtp)  # with the audio (capture_rtp=True)
 
 Both files leave out passwords and keys: Digest responses, Basic and Bearer credentials, passwords in URIs, SRTP keys and the ICE password. Numbers, names, addresses and message bodies stay, so review a file before you share it. `save(path, redact_secrets=False)` keeps everything. `redact(text)` cleans one message.
 
-The capture is rebuilt from PJSIP's log, not taken from the wire, and says so in its header: times are those of the log, every message is written as one UDP packet even when it went over TCP or TLS, and a message above 4000 bytes is cut short. Use `tcpdump` when you need proof of what was on the network.
+Each message is kept byte by byte. `message.body` is what follows the headers, as `bytes`, and `message.bodies` lists the `Body` parts, each with `content_type`, `data` and `disposition`; a body that is not a multipart is a list of one. Both texts come as they were written, and `disposition` is `""` when the part has none:
+
+```python
+isup = [b for b in message.bodies if "ISUP" in b.content_type.upper()]
+```
+
+`message.raw` is the same message as text. A byte that is not UTF-8 is escaped in it (`surrogateescape`), so use `message.data` for the bytes: it is `raw.encode("utf-8", "surrogateescape")`, the exact message. In the `.txt` file such bytes show as `\xff`; the `.pcapng` file has them as they are.
+
+The capture is rebuilt from what PJSIP sent and received, not taken from the wire, and says so in its header: times are those of PJSIP, and every message is written as one UDP packet even when it went over TCP or TLS. Use `tcpdump` when you need proof of what was on the network.
 
 With `Settings(capture_rtp=True)`, or `await phone.configure(capture_rtp=True)` for the next calls, `call.rtp` lists the RTP and RTCP packets as `RtpPacket`: `at`, `direction` (`TX`, `RX`), `kind` (`RTP`, `RTCP`), `source`, `target` (`host:port`) and `data`, the packet from its RTP header on. They are copied as they pass PJSIP's media transport, so:
 

@@ -34,7 +34,7 @@ Every event carries `account_id`, `ref` (the call's own id) and `call_id` (the S
 - Keeps the SIP messages of an incoming INVITE (`early`) until PJSUA creates its call.
 - Keeps the last 100 ended calls (`ended`) for the BYE and 200 that are logged after DISCONNECTED.
 
-The SIP trace comes from the PJSIP log (level 4). `LogWriter` parses each message (`core/sip.py`) and `Endpoint.sip_identity` decides which account and call it belongs to. The same parser reads BLF state from dialog-event NOTIFYs, because PJSUA2 does not expose dialog-info.
+The SIP trace comes from a PJSIP module of our own, next to the transport (`captureSip`, in `packaging/pjsua2_extra.i`): it hands the bytes of each message sent or received to `Endpoint.sip_message`. `core/sip.py` parses it and `Endpoint.sip_identity` decides which account and call it belongs to. The same parser reads BLF state from dialog-event NOTIFYs, because PJSUA2 does not expose dialog-info.
 
 PJSUA sends only the REGISTER to `registrarUri`; the rest goes where its URI says. So an account without a `proxy` gets a route to `server:port;transport` (`Config.route`), with PJSIP's `hide`: followed, not written in the message. PJSUA applies it to everything the account sends, so `Endpoint.set_route()` puts it aside for a request to another host or port: `routed()` brings it back right after, or `poll()` when a callback asked. A call keeps its own copy of the route, which `Call.onCallRedirected` takes out when a 3xx points elsewhere. After an ended subscription PJSUA subscribes again by itself, by the route of the account. For another host or port, `core/renewals.py` reads the time in its log, tells PJSUA to stop watching, and watches again at that time, straight there.
 

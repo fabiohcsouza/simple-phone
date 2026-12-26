@@ -25,6 +25,7 @@ __lazy_modules__ = [
 from ._native import pjsua2
 from .call import Call
 from .core.rtp import RtpPacket
+from .core.sip import Body
 from .events import CallEvent, Event, PhoneEvent
 from .models import (
     Amd,
@@ -58,6 +59,7 @@ __all__ = [
     "Amd",
     "AsyncPhone",
     "AuthFailed",
+    "Body",
     "Call",
     "CallEnded",
     "CallEvent",

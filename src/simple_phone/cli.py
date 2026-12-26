@@ -57,9 +57,10 @@ from .core.profiles import load_profile
 from .media import WhisperSTT, noise, save_wav, tone
 from .models import PhoneError, Settings, Timeouts, WaitTimeout
 from .phone import AsyncPhone
+from .trace import printable
 from .version import PJSIP_VERSION, __version__
 
-console = Console(highlight=False)
+console = Console(highlight=False, emoji=False)
 SETTINGS = {f.name for f in dataclasses.fields(Settings)}
 STATE_STYLE = {"CONFIRMED": "green", "DISCONNECTED": "red", "EARLY": "yellow"}
 # Settings.amd_<name> and its default, for the amd command's --amd-* options
@@ -251,7 +252,7 @@ def parse_args(argv=None):
             "--save-trace",
             metavar="FILE",
             help="save the call's SIP messages without passwords and keys: text, "
-            "or a capture rebuilt from the log when FILE ends in .pcapng",
+            "or a capture rebuilt from the messages when FILE ends in .pcapng",
         )
     answer.add_argument(
         "--answer-delay",
@@ -369,26 +370,28 @@ def password_for(settings, variable):
 def sip_line(event):
     msg = event.message
     arrow, style = ("→", "cyan") if msg.direction == "TX" else ("←", "magenta")
-    return f"[{style}]{arrow} {msg.peer:<21} {msg.label}[/]"
+    return f"[{style}]{arrow} {escape(f'{msg.peer:<21}')} {escape(printable(msg.label))}[/]"
 
 
 def show(phone, opt):
     lines: dict[type, Callable[[Any], str]] = {
         AsyncPhone.Registration: lambda e: (
-            f"[{'green' if e.code < 300 else 'red'}]REGISTER {e.code} {e.reason}[/]"
+            f"[{'green' if e.code < 300 else 'red'}]REGISTER {e.code} {escape(e.reason)}[/]"
         ),
         Call.StateChanged: lambda e: (
-            f"[{STATE_STYLE.get(e.state, 'blue')}]{e.state}[/] {e.code} {e.reason}"
+            f"[{STATE_STYLE.get(e.state, 'blue')}]{e.state}[/] {e.code} {escape(e.reason)}"
         ),
-        Call.Dtmf: lambda e: f"[bold]DTMF ←[/] {e.digit}",
-        Call.Amd: lambda e: f"[bold]AMD[/] {e.amd.result} [dim]({e.amd.reason})[/]",
-        AsyncPhone.Warning: lambda e: f"[yellow]warning:[/] {e.text}",
+        Call.Dtmf: lambda e: f"[bold]DTMF ←[/] {escape(e.digit)}",
+        Call.Amd: lambda e: (
+            f"[bold]AMD[/] {e.amd.result} [dim]({escape(e.amd.reason)})[/]"
+        ),
+        AsyncPhone.Warning: lambda e: f"[yellow]warning:[/] {escape(e.text)}",
         AsyncPhone.DeviceLost: lambda e: (
-            f"[yellow]sound card lost[/] ({e.direction}): {e.reason}"
+            f"[yellow]sound card lost[/] ({e.direction}): {escape(e.reason)}"
         ),
     }
     if opt.verbose:
-        lines[AsyncPhone.Log] = lambda e: f"[dim]{e.text}[/]"
+        lines[AsyncPhone.Log] = lambda e: f"[dim]{escape(e.text)}[/]"
     if opt.trace:
         lines |= {Call.Sip: sip_line, AsyncPhone.Sip: sip_line}
     if opt.stats:
@@ -418,16 +421,16 @@ async def one_call(opt, settings, password):
     async with phone:
         try:
             if opt.command == "answer":
-                console.print(f"Waiting for a call to [bold]{phone.uri}[/] …")
+                console.print(f"Waiting for a call to [bold]{escape(phone.uri)}[/] …")
                 call = await phone.incoming(timeout=timeouts.setup)
-                console.print(f"[bold]Incoming[/] {call.remote_uri}")
+                console.print(f"[bold]Incoming[/] {escape(str(call.remote_uri))}")
                 await asyncio.sleep(opt.answer_delay)  # ringing meanwhile
                 await call.answer()
             else:
                 phone.on(AsyncPhone.Incoming)(lambda e: e.call.reject(486))
                 target = target_uri(opt.dest)
                 call = await phone.dial(target, headers=headers_from(opt))
-                console.print(f"[bold]Calling[/] {call.destination}")
+                console.print(f"[bold]Calling[/] {escape(str(call.destination))}")
             await call.answered(timeout=timeouts.setup)
             if stt is not None:  # prints its Call.Amd through show()
                 words = asyncio.ensure_future(amd_with_words(call, opt))
@@ -478,7 +481,7 @@ async def talk(call, opt, settings):
             await call.dtmf(opt.dtmf)
             console.print(f"[bold]DTMF →[/] {opt.dtmf}")
         except PhoneError as exc:  # e.g. no telephone-event: the call goes on
-            console.print(f"[yellow]DTMF not sent:[/] {exc}")
+            console.print(f"[yellow]DTMF not sent:[/] {escape(str(exc))}")
 
     steps = [(opt.media_delay, "--media", send_media)] if opt.media_delay else []
     steps += [(opt.dtmf_delay, "--dtmf", send_dtmf)] if opt.dtmf else []
@@ -541,7 +544,7 @@ def status_style(code, text):
 
 def print_message(message):
     """A SIP message like an HTTP client prints a response."""
-    head, _, body = message.raw.replace("\r\n", "\n").partition("\n\n")
+    head, _, body = printable(message.raw).partition("\n\n")
     first, *lines = head.split("\n")
     console.print(status_style(message.code or 0, first), soft_wrap=True)
     for line in lines:
@@ -550,8 +553,6 @@ def print_message(message):
     if body.strip():
         console.print()
         console.print(escape(body.rstrip()), soft_wrap=True)
-    if message.truncated:
-        console.print("[dim](truncated)[/]")
 
 
 async def ended_within(call, seconds):
@@ -570,7 +571,7 @@ def summary(call, error):
     table = Table(show_header=False, box=None, padding=(0, 2))
     table.add_row("result", f"[bold {style}]{result}[/]")
     if error is not None and not isinstance(error, KeyboardInterrupt):
-        table.add_row("error", f"[red]{error}[/]")
+        table.add_row("error", f"[red]{escape(str(error))}[/]")
     if report is not None:
         report_rows(table, call, report)
     console.print()
@@ -596,9 +597,9 @@ def outcome(report, streams, error):
 
 
 def report_rows(table, call, report):
-    table.add_row("SIP", f"{report.code} {report.reason}")
-    table.add_row("remote", str(report.raw.get("remote_uri")))
-    table.add_row("call-id", str(report.raw.get("call_id")))
+    table.add_row("SIP", f"{report.code} {escape(report.reason or '')}")
+    table.add_row("remote", escape(str(report.raw.get("remote_uri"))))
+    table.add_row("call-id", escape(str(report.raw.get("call_id"))))
     table.add_row("answer time", f"{report.answer_time_seconds} s")
     table.add_row("connected", f"{report.connected_seconds} s")
     if report.ended_by:
@@ -612,7 +613,7 @@ def report_rows(table, call, report):
         durations = [d["duration_ms"] for d in report.raw.get("dtmf_received", [])]
         ms = ", ".join("?" if d is None else str(d) for d in durations)
         digits = call.dtmf_received
-        table.add_row("DTMF ←", f"{digits} ({ms} ms)" if ms else digits)
+        table.add_row("DTMF ←", escape(f"{digits} ({ms} ms)" if ms else digits))
 
 
 def streams_table(streams):
@@ -746,7 +747,9 @@ async def devices():
         found = await phone.devices()
     table = Table("id", "name", "in", "out")
     for d in found:
-        table.add_row(str(d["id"]), d["name"], str(d["inputs"]), str(d["outputs"]))
+        table.add_row(
+            str(d["id"]), escape(d["name"]), str(d["inputs"]), str(d["outputs"])
+        )
     console.print(table if found else "[yellow]no audio devices[/]")
     return 0
 
@@ -763,7 +766,7 @@ async def doctor(opt, settings, password, network=True):
         nonlocal healthy
         healthy = healthy and ok
         mark = "[green]✓[/]" if ok else "[red]✗[/]"
-        table.add_row(f"{mark} {name}", text)
+        table.add_row(f"{mark} {escape(name)}", escape(text))
 
     async with AsyncPhone(settings, password=password) as phone:
         codecs = [c["id"] for c in await phone.codecs() if c["priority"]]
@@ -837,7 +840,7 @@ def main(argv=None):
     except KeyboardInterrupt:
         return 130
     except (PhoneError, ValueError, OSError) as exc:
-        console.print(f"[red]error:[/] {exc}")
+        console.print(f"[red]error:[/] {escape(str(exc))}")
         return 1
 
 

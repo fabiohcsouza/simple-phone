@@ -1,14 +1,6 @@
-"""SIP messages recovered from the PJSIP log: the ladder of each call.
+"""SIP messages as they were sent and received: the ladder of each call.
 
-PJSIP logs every message it sends or receives at level 4, in one entry:
-
-    TX 1524 bytes Request msg INVITE/cseq=1 (tdta0x...) to UDP 10.0.0.1:5060:
-    INVITE sip:1002@pbx SIP/2.0
-    ...
-    --end msg--
-
-The log line is capped by PJ_LOG_MAX_SIZE (4000 bytes), so a very large
-message can arrive cut short. It is kept, marked as truncated.
+captureSip(), in packaging/pjsua2_extra.i, hands over the bytes of each one.
 """
 
 from __future__ import annotations
@@ -17,11 +9,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-_TRACE = re.compile(
-    r"(?P<dir>TX|RX) \d+ bytes .*? (?:to|from) (?P<transport>\S+) (?P<peer>\S+):\r?\n"
-    r"(?P<raw>.*?)(?P<end>\r?\n--end msg--|\Z)",
-    re.DOTALL,
-)
+_BOUNDARY = re.compile(r';\s*boundary\s*=\s*(?:"([^"]+)"|([^\s;"]+))', re.IGNORECASE)
 _COMPACT = {  # RFC 3261 and the RFCs that added a compact form
     "a": "accept-contact",
     "b": "referred-by",
@@ -46,13 +34,66 @@ _COMPACT = {  # RFC 3261 and the RFCs that added a compact form
 }
 
 
+def _headers(lines: list[str]) -> dict[str, str]:
+    """Lower-case header name -> first value."""
+    headers: dict[str, str] = {}
+    for line in lines:
+        name, sep, value = line.partition(":")
+        if sep:
+            name = name.strip().lower()
+            headers.setdefault(_COMPACT.get(name, name), value.strip())
+    return headers
+
+
+def _lines(head: str) -> list[str]:
+    """The lines of a header block, the folded ones joined."""
+    return re.sub(r"\n[ \t]+", " ", head.replace("\r\n", "\n")).split("\n")
+
+
+@dataclass(frozen=True)
+class Body:
+    """A body of a SIP message: SDP, ISUP, text..."""
+
+    content_type: str  # with its parameters
+    data: bytes
+    disposition: str = ""  # Content-Disposition
+
+
+def _split(data: bytes) -> tuple[list[str], bytes]:
+    """The header lines and what follows the empty line. PJSIP also takes
+    lines that end in a lone LF."""
+    head, *body = re.split(rb"\r?\n\r?\n", data, maxsplit=1)
+    return _lines(head.decode("utf-8", "surrogateescape")), body[0] if body else b""
+
+
+def _parts(content_type: str, body: bytes) -> list[Body]:
+    """The bodies inside a multipart (RFC 2046)."""
+    named = _BOUNDARY.search(content_type)
+    if named is None:
+        return [Body(content_type, body)]
+    boundary = (named[1] or named[2]).encode("utf-8", "surrogateescape")
+    found = []
+    for chunk in re.split(rb"\r?\n--" + re.escape(boundary), b"\n" + body)[1:]:
+        if chunk.startswith(b"--"):  # the last mark
+            break
+        lines, data = _split(b"\n" + chunk.partition(b"\n")[2])
+        headers = _headers(lines)
+        found.append(
+            Body(
+                headers.get("content-type", "text/plain"),
+                data,
+                headers.get("content-disposition", ""),
+            )
+        )
+    return found
+
+
 @dataclass
 class SipMessage:
     direction: str  # "TX" sent by us, "RX" received
     transport: str
     peer: str  # host:port of the other side
-    raw: str
-    truncated: bool = False
+    raw: str  # bytes that are not UTF-8 are escaped (surrogateescape)
     at: float = field(default_factory=time.time)
     first_line: str = ""
     method: str | None = None  # requests
@@ -64,14 +105,9 @@ class SipMessage:
     cseq_number: int | None = None
 
     def __post_init__(self) -> None:
-        head, _, _ = self.raw.replace("\r\n", "\n").partition("\n\n")
-        lines = head.split("\n")
+        lines, _ = _split(self.data)
         self.first_line = lines[0].strip()
-        for line in lines[1:]:
-            name, sep, value = line.partition(":")
-            if sep:
-                name = name.strip().lower()
-                self.headers.setdefault(_COMPACT.get(name, name), value.strip())
+        self.headers.update(_headers(lines[1:]))
         cseq = self.headers.get("cseq", "").split()
         if len(cseq) == 2 and cseq[0].isdigit():
             self.cseq_number, self.cseq_method = int(cseq[0]), cseq[1].upper()
@@ -91,8 +127,29 @@ class SipMessage:
         return self.headers.get("call-id", "")
 
     @property
+    def data(self) -> bytes:
+        """The whole message, byte by byte."""
+        return self.raw.encode("utf-8", "surrogateescape")
+
+    @property
+    def body(self) -> bytes:
+        """What follows the headers; bodies has it in parts."""
+        return _split(self.data)[1]
+
+    @property
+    def bodies(self) -> list[Body]:
+        """The parts of a multipart; else the only body, or nothing."""
+        body = self.body
+        if not body:
+            return []
+        content_type = self.headers.get("content-type", "")
+        if content_type.lower().startswith("multipart/"):
+            return _parts(content_type, body)
+        return [Body(content_type, body, self.headers.get("content-disposition", ""))]
+
+    @property
     def has_sdp(self) -> bool:
-        return "application/sdp" in self.headers.get("content-type", "")
+        return any("application/sdp" in b.content_type.lower() for b in self.bodies)
 
     @property
     def label(self) -> str:
@@ -122,19 +179,3 @@ def dialog_state(msg: SipMessage) -> tuple[str, str, str] | None:
     states = set(re.findall(r"<state[^>]*>\s*(\w+)\s*</state>", body))
     state = next((s for s in _DIALOG_STATES if s in states), "terminated")
     return (entity[1] if entity else msg.headers.get("from", ""), state, body)
-
-
-def parse_trace(text: str) -> SipMessage | None:
-    """The SipMessage in one PJSIP log entry, or None."""
-    if "bytes" not in text:
-        return None
-    match = _TRACE.search(text)
-    if not match:
-        return None
-    return SipMessage(
-        direction=match["dir"],
-        transport=match["transport"],
-        peer=match["peer"],
-        raw=match["raw"],
-        truncated=not match["end"],
-    )

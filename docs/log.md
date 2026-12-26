@@ -2,6 +2,12 @@
 
 ## 2026-12-26
 
+- Did: the SIP trace takes the bytes of each message from a PJSIP module of our own (`captureSip()`), no longer from the text of the log; `SipMessage` has `data`, `body` and `bodies`. Why: part 1 of SIP-I, whose ISUP bodies are binary.
+- Bug: a message with a NUL was cut there in `call.trace`, with `truncated` still `False`, and `trace.save()` failed on a byte that is not UTF-8 → the log line is a C string, and the files were written as strict UTF-8 → bytes come from PJSIP's buffers and stay bytes in the capture. `test_the_trace_keeps_every_byte`.
+- Bug: `test_each_digit_has_its_method_time_and_duration` and `test_an_account_with_limits_of_its_own` failed on the macOS runners → they took a slow machine for a fault → wait for what must happen, and leave a margin on the late side only.
+- Bug: a reason phrase with `[/red]` in it stopped the command (never reported) → text of the other side went to rich as markup → `escape()` on what the network wrote, digits and IPv6 addresses too. `test_every_command_shows_a_refusal_with_markup`.
+- Left: `test_the_rtp_capture_with_srtp_is_decrypted` got 1 packet once, on macOS arm64; 440 calls on Linux got all of them. Read the packets and the ladder that it prints the next time it fails.
+- RFC: 0003 (accepted), part 1 of 6.
 - Did: macOS wheels for Intel, from the `macos-15-intel` runner; `archs` is now the runner's own. Why: Sonare ships for both kinds of Mac.
 - Did: the `stt` and `tts` extras stop at Python 3.13 on an Intel Mac, and the engines say so. Why: onnxruntime 1.23.2 is the last one with wheels there, and it has none for 3.14, so the whole install would fail.
 

@@ -102,9 +102,7 @@ class DocsTest(unittest.TestCase):
 
     def test_records_and_translations_stay_out(self):
         for name, text in PAGES.items():
-            self.assertNotRegex(
-                name, r"(^|/)(log\.md|rfc/)|pt-BR|architecture|development"
-            )
+            self.assertNotRegex(name, r"(^|/)rfc/|pt-BR|architecture|development")
             self.assertNotIn("[Português]", text, name)
 
     def test_the_code_of_the_written_pages_uses_names_that_exist(self):

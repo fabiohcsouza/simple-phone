@@ -1,6 +1,15 @@
 # Changelog
 
+## 0.1.41
+
+- `dial()`, `call()`, `dial_all()`, `answer()`, `reject()`, `hangup()`, `call.request()` and `phone.request()` take `bodies=`, a list of `Body`, to send binary bodies such as the ISUP of SIP-I, byte by byte, up to about 1000 bytes in a message. With the SDP, or more than one, the message is `multipart/mixed`, and each answer of a call has only its own.
+- `Call.Info`: an INFO in a call, with its `bodies`. It is answered 200; before, only DTMF, media control and trickle ICE were answered, and any other got `500 Unhandled by dialog usages`.
+- `accept_bodies` setting: an incoming INVITE that requires a body of another type (no `handling=optional`, RFC 3204) gets 415 with `Accept`. Unset, the default, refuses nothing.
+- With SRTP, a call put on hold right after the answer could go mute for the other end after `unhold()`.
+
 ## 0.1.40
+
+Not on PyPI: these changes come with 0.1.41.
 
 - The SIP trace keeps every byte of a message: `message.body` (`bytes`) and `message.bodies`, a list of `Body` with `content_type`, `data` and `disposition`, also read the parts of a multipart. A message with a binary body, such as ISUP, was cut at its first NUL, and `call.trace.save()` failed on it.
 - `message.has_sdp`, and the `(SDP)` of the ladder, see an SDP inside a multipart. A header folded over several lines is read whole.

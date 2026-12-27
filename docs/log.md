@@ -6,10 +6,18 @@
 - Bug: a message with a NUL was cut there in `call.trace`, with `truncated` still `False`, and `trace.save()` failed on a byte that is not UTF-8 → the log line is a C string, and the files were written as strict UTF-8 → bytes come from PJSIP's buffers and stay bytes in the capture. `test_the_trace_keeps_every_byte`.
 - Bug: `test_each_digit_has_its_method_time_and_duration` and `test_an_account_with_limits_of_its_own` failed on the macOS runners → they took a slow machine for a fault → wait for what must happen, and leave a margin on the late side only.
 - Bug: a reason phrase with `[/red]` in it stopped the command (never reported) → text of the other side went to rich as markup → `escape()` on what the network wrote, digits and IPv6 addresses too. `test_every_command_shows_a_refusal_with_markup`.
-- Left: `test_the_rtp_capture_with_srtp_is_decrypted` got 1 packet once, on macOS arm64; 440 calls on Linux got all of them. Read the packets and the ladder that it prints the next time it fails.
+- Bug: with SRTP the other end could hear nothing after `unhold()`, because a PJSIP stream that had sent nothing saved sequence 0 instead of its random start and the next one went back to it → what a stream saves for the next is set when it is created, not by its first packet (`packaging/pjsip_rtp_seq.patch`, and the build fails without it) → `test_a_stream_that_sent_nothing_saves_its_sequence`.
 - RFC: 0003 (accepted), part 1 of 6.
 - Did: macOS wheels for Intel, from the `macos-15-intel` runner; `archs` is now the runner's own. Why: Sonare ships for both kinds of Mac.
 - Did: the `stt` and `tts` extras stop at Python 3.13 on an Intel Mac, and the engines say so. Why: onnxruntime 1.23.2 is the last one with wheels there, and it has none for 3.14, so the whole install would fail.
+- Did: `bodies=` in `dial`, `call`, `dial_all`, `answer`, `reject`, `hangup`, `call.request` and `phone.request`; `addBody()` in `pjsua2_extra.i` sets the content from bytes. Why: parts 2 and 3 of SIP-I.
+- Bug: each answer of a call carried the bodies of the ones before → PJSIP makes an answer from the last one, and PJSUA wraps its multipart in a new one → once a response to an INVITE is printed, only its SDP stays in the message. `test_each_answer_has_its_own_bodies`.
+- Did: `Call.Info` with a 200 to the in-dialog INFO that PJSUA does not answer, and `accept_bodies` with 415.
+- Bug: an INFO with ISUP got `500 Unhandled by dialog usages` → PJSUA answers only DTMF, media control and trickle ICE → `answerInfo` in `on_call_tsx_state`.
+- Bug: the `Accept` of the 415 did not go out → PJSUA delays a `hangup` made inside `on_incoming_call` and drops its headers → the 415 is sent with `answer`.
+- Bug: an answer or a BYE with a body too large never left, with no error, and the other end was left waiting → PJSIP prints no message over 4000 bytes and says nothing → `bodies` has a limit that counts each part's headers, checked before anything changes in the call. `test_bodies_over_the_limit_are_refused`.
+- Did: the GitHub account is now `fabiohcsouza`; the links of the README, this log and the RFC follow it.
+- RFC: 0003 (accepted), parts 2 to 5 of 6.
 
 ## 2026-12-23
 
@@ -59,7 +67,7 @@
 - Did: `playing()` takes `start=` and the sound has `position()` (issue 8). Why: IVR tests with long prompts, and going back a little after an interruption.
 - Checked: `scripts/check.sh` (135 unit with 8 skipped, 21 CLI).
 - Bug: PJSIP's `getPos()` is wrong in the last buffer of a file after `setPos()` (it returns the offset inside the 4000-byte buffer) → the position comes from the Playback's own clock, not from PJSIP → `test_phone_play_on_the_speaker` asks it 0.2 s from the end of a file.
-- Left: issues and the board at https://github.com/users/oornnery/projects/7 hold what is pending.
+- Left: issues and the board at https://github.com/users/fabiohcsouza/projects/7 hold what is pending.
 - RFC: 0002 (accepted), Android and iOS wheels. Android first, iOS decided later; mobile wheels do not block a release at first and stay off PyPI until the Android audio is final.
 - Left: phase 0 of RFC 0002, a `cp314-android_x86_64` wheel built on a branch in CI and one call on the emulator.
 - Did: 0.1.31 and 0.1.32 published (15 wheels each on PyPI).

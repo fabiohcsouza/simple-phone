@@ -68,93 +68,254 @@ RANGES = {
 
 @dataclass
 class Config:
-    # account; without server and user, a phone that only opens PJSIP
+    """Settings of an account and of the endpoint, public as `simple_phone.Settings`.
+
+    The keyword arguments of AsyncPhone and Phone are these fields. Changing
+    `phone.settings` by hand changes nothing: a few fields change with
+    `phone.configure()`, the rest when the account or the phone is opened again.
+    "Process-wide" fields are shared by every account. Values out of range raise
+    ValueError.
+
+    Example:
+        ```python
+        from simple_phone import AsyncPhone, Settings
+
+        settings = Settings(server="pbx.example.com", user="1001", codec="G722,PCMA")
+        phone = AsyncPhone(settings, password="...")
+        ```
+    """
+
+    # account
     server: str = ""
+    """Host of the registrar. `server` and `user` go together: with neither, the
+    phone only opens PJSIP, and accounts come from `phone.account()`.
+    """
     user: str = ""
+    """The extension, the user part of the account's URI. See `server`."""
     port: int = 5060
+    """Port of `server`, 1 to 65535."""
     auth_user: str | None = None
+    """Digest login. None: `user`."""
     domain: str | None = None
+    """Domain of the account's URI. None: `server`."""
     proxy: str | None = None
+    """SIP URI of an outbound proxy, the route of every request. None: requests
+    go to `server:port`, and a URI with another host or port goes straight there.
+    """
     register: bool = True
+    """Send REGISTER. False for a trunk, or calls between local accounts."""
     auto_register: bool = True
+    """With `register`: register as the account opens, and wait for it. False:
+    only when `phone.register()` is called.
+    """
     account_id: str = "default"
-    display_name: str = ""  # "Name" <sip:...> in From and Contact
-    register_expires: int = 300  # Expires asked in REGISTER, s
-    register_retry: int = 300  # wait after a failed REGISTER, s; 0: no retry
-    register_headers: tuple[str, ...] = ()  # "Name: value", on REGISTER only
+    """Name of the account in this process, without spaces. `phone.account()`
+    takes `user`, or the profile's file name.
+    """
+    display_name: str = ""
+    """Name in From and Contact: `"Name" <sip:...>`. Empty: none."""
+    register_expires: int = 300
+    """Expires asked in REGISTER, in seconds, 1 to 86400."""
+    register_retry: int = 300
+    """Seconds before a failed REGISTER is tried again, to 86400. 0: never."""
+    register_headers: tuple[str, ...] = ()
+    """Headers added to REGISTER only, each as "Name: value"."""
     # media
     media: str = "silent"
+    """What a call sends: "silent", "echo" (what it receives), "wav" (the file
+    in `wav`) or "mic".
+    """
     wav: str = "reference.wav"
+    """The WAV file sent with `media="wav"`."""
     wav_loop: bool = False
-    speaker: bool = False  # play received audio on the sound card
+    """Repeat `wav` until the call ends. False: play it once."""
+    speaker: bool = False
+    """Play the received audio on the sound card."""
     record: str | None = None
-    record_mix: str = "received"  # or both (mixed), stereo (left rx, right tx)
+    """Path of a WAV to record the call to. None: no recording."""
+    record_mix: str = "received"
+    """What `record` keeps: "received", "both" (the two sides mixed) or
+    "stereo" (received on the left, sent on the right).
+    """
     codec: str = "auto"
+    """Codecs offered and accepted: "auto" (PCMA, PCMU), or names separated by
+    commas, in order of preference, such as "G722,PCMU".
+    """
     capture_device: int | None = None
+    """Microphone, an `id` from `phone.devices()`. None: the system's default.
+    Process-wide.
+    """
     playback_device: int | None = None
+    """Speaker, an `id` from `phone.devices()`. None: the system's default.
+    Process-wide.
+    """
     ec_tail: int = 200
-    amd: bool = True  # classify outgoing calls: human, IVR, announcement
+    """Tail of the echo canceller, in ms. 0: no canceller. Process-wide."""
+    amd: bool = True
+    """Classify who answers outgoing calls: person, machine, announcement."""
     # AMD limits (Asterisk's defaults); voice counts from the first voice
-    amd_initial_silence_ms: int = 2500  # nobody spoke this long: "silence"
-    amd_greeting_ms: int = 2000  # speech longer than this: "machine" (Asterisk: 1500)
-    amd_after_greeting_silence_ms: int = 800  # quiet after a short hello: "human"
-    amd_total_ms: int = 5000  # no decision by then: "unsure"
-    amd_voice_rms: int = 400  # frames below this level are silence
-    amd_max_words: int = 6  # this many words in a row: "machine" (Asterisk: 3)
-    follow_redirects: bool = False  # 3xx: follow the new target, as httpx does
-    accept_transfers: bool = True  # REFER received: accept (202) or decline (603)
-    prack: str = "off"  # 100rel (RFC 3262): off, optional, mandatory
-    session_timer: str = "off"  # RFC 4028: off, optional, required, always
-    session_expires: int = 0  # Session-Expires, s (at least 90); 0: PJSUA's 1800
-    hold_type: str = "rfc3264"  # hold as a=sendonly (rfc3264) or c=0.0.0.0 (rfc2543)
-    text: bool = False  # RTT (RFC 4103): offer a T.140 text stream
-    mwi: bool = False  # SUBSCRIBE to message-summary: voicemail as Phone.Mwi
-    publish: bool = False  # PUBLISH (RFC 3903) what set_presence() says
+    amd_initial_silence_ms: int = 2500
+    """AMD: with nobody speaking for this long after the answer, the result is
+    "silence". 100 to 60000 ms.
+    """
+    amd_greeting_ms: int = 2000
+    """AMD: speech longer than this is "machine". 100 to 60000 ms. Asterisk
+    uses 1500.
+    """
+    amd_after_greeting_silence_ms: int = 800
+    """AMD: this much quiet after a short hello is "human". 100 to 60000 ms."""
+    amd_total_ms: int = 5000
+    """AMD: with no decision after this long, the result is "unsure" ("machine"
+    if answered at once without ringing). 500 to 60000 ms.
+    """
+    amd_voice_rms: int = 400
+    """AMD: a frame whose RMS level is below this is silence. 1 to 32767, on the
+    scale of 16-bit samples.
+    """
+    amd_max_words: int = 6
+    """AMD: this many words in the greeting is "machine". 1 to 100. Asterisk
+    uses 3.
+    """
+    follow_redirects: bool = False
+    """Follow the new target of a 3xx answer, as httpx does."""
+    accept_transfers: bool = True
+    """A REFER received is accepted (202). False: declined (603)."""
+    prack: str = "off"
+    """Reliable provisional answers, 100rel (RFC 3262): "off", "optional" or
+    "mandatory".
+    """
+    session_timer: str = "off"
+    """Session timers (RFC 4028): "off", "optional", "required" or "always"."""
+    session_expires: int = 0
+    """Session-Expires with `session_timer` on, in seconds: 90 to 86400.
+    0: PJSUA's 1800.
+    """
+    hold_type: str = "rfc3264"
+    """How hold is signalled: "rfc3264" (a=sendonly) or "rfc2543" (c=0.0.0.0)."""
+    text: bool = False
+    """Offer a T.140 real-time text stream (RFC 4103), for `call.send_text()`."""
+    mwi: bool = False
+    """Subscribe to message-summary: voicemail status as `Phone.Mwi` events."""
+    publish: bool = False
+    """Send what `set_presence()` says to the server with PUBLISH (RFC 3903)."""
     # network and timing
     local_port: int = 5070
+    """Local SIP port, 0 to 65535. 0: any free port."""
     rtp_port: int = 40000
-    rtp_range: int = 100  # ports from rtp_port on: a call takes two (RTP, RTCP)
+    """First local RTP port, even, 1024 to 65534."""
+    rtp_range: int = 100
+    """How many ports follow `rtp_port`, 2 to 64510. A call takes two (RTP and
+    RTCP).
+    """
     log_level: int = 3
+    """PJSIP log lines up to this level become `Phone.Log` events (higher is
+    more detail). Process-wide.
+    """
     stats_interval: float = 1
+    """Seconds between `Call.Stats` events, above 0. Process-wide."""
     transport: str = "udp"
+    """SIP transport: "udp", "tcp" or "tls"."""
     bind_address: str = ""
+    """Local address the SIP transport binds to. Empty: any."""
     public_address: str = ""
+    """Address to announce in SIP and RTP instead of the local one, for a phone
+    behind NAT. Empty: the local one.
+    """
     stun_servers: tuple[str, ...] = ()
+    """STUN servers, as "host" or "host:port". Process-wide."""
     ice: bool = False
+    """Use ICE to find a path for the media."""
     turn_server: str = ""
+    """TURN relay as "host:port"; needs `ice`. Empty: none."""
     turn_user: str = ""
+    """User name on the TURN server."""
     turn_password: str = ""
+    """Password on the TURN server."""
     tls_ca_file: str = ""
+    """PEM file of the authorities that may sign the server's certificate.
+    Empty: the system's. Not on Windows, which uses its certificate store.
+    """
     tls_verify: bool = True
-    tls_cert_file: str = ""  # PEM certificate we present (mutual TLS, incoming)
-    tls_key_file: str = ""  # its private key
+    """Check the server's certificate."""
+    tls_cert_file: str = ""
+    """PEM certificate we present (mutual TLS, incoming calls). Not on Windows."""
+    tls_key_file: str = ""
+    """PEM private key of `tls_cert_file`. Not on Windows."""
     srtp: str = "disabled"
-    keepalive: int = 15  # UDP keep-alive to the registrar, s; 0: off
-    contact_rewrite: bool = True  # Contact from the address the registrar saw
-    via_rewrite: bool = True  # Via from that address
-    sdp_nat_rewrite: bool = False  # SDP c= from that address too
-    qos: bool = False  # DSCP: SIP as signalling (CS3), RTP as voice (EF)
-    rtcp_mux: bool = False  # RTP and RTCP on one port (RFC 5761)
-    rtcp_xr: bool = False  # send RTCP-XR VoIP metrics (RFC 3611); reported in streams
-    capture_rtp: bool = False  # keep a copy of each RTP and RTCP packet of a call
+    """Media encryption: "disabled", "optional" or "mandatory"."""
+    keepalive: int = 15
+    """Seconds between UDP keep-alives to the registrar, to 3600. 0: off."""
+    contact_rewrite: bool = True
+    """Put in Contact the address the registrar saw."""
+    via_rewrite: bool = True
+    """Put in Via the address the registrar saw."""
+    sdp_nat_rewrite: bool = False
+    """Put in the SDP address (c=) the one the registrar saw."""
+    qos: bool = False
+    """Mark packets with DSCP: SIP as signalling (CS3), RTP as voice (EF).
+    Process-wide.
+    """
+    rtcp_mux: bool = False
+    """RTP and RTCP on one port (RFC 5761)."""
+    rtcp_xr: bool = False
+    """Send RTCP-XR VoIP metrics (RFC 3611); they are in the report's
+    `raw["streams"]`.
+    """
+    capture_rtp: bool = False
+    """Keep a copy of each RTP and RTCP packet of a call, in `call.rtp`."""
     max_calls: int = 1
-    compact_headers: bool = False  # send i:, f:, v:... (RFC 3261 compact form)
-    user_agent: str = ""  # User-Agent header on every request; empty: none
+    """Calls the PJSIP endpoint takes at once, 1 to 128. AsyncPhone and Phone
+    always set 128: use `Limits` for the calls you dial.
+    """
+    compact_headers: bool = False
+    """Send header names in compact form (i:, f:, v:..., RFC 3261).
+    Process-wide.
+    """
+    user_agent: str = ""
+    """User-Agent header of every request. Empty: none. Process-wide."""
     # media tuning, process-wide
-    ptime: int = 0  # ms of audio per RTP packet; 0: the codec's (20)
-    vad: bool = False  # silence suppression: no RTP while quiet
-    jb_init_ms: int = -1  # jitter buffer initial delay; -1: PJSUA's
-    jb_max_ms: int = -1  # jitter buffer maximum; -1: PJSUA's
-    rx_drop_pct: int = 0  # drop this % of received RTP (simulated loss)
-    tx_drop_pct: int = 0  # drop this % of sent RTP
+    ptime: int = 0
+    """Milliseconds of audio per RTP packet, to 120. 0: the codec's own (20).
+    Process-wide.
+    """
+    vad: bool = False
+    """Silence suppression: no RTP while quiet. Process-wide."""
+    jb_init_ms: int = -1
+    """Initial delay of the jitter buffer, to 10000 ms. -1: PJSUA's.
+    Process-wide.
+    """
+    jb_max_ms: int = -1
+    """Maximum delay of the jitter buffer, to 10000 ms. -1: PJSUA's.
+    Process-wide.
+    """
+    rx_drop_pct: int = 0
+    """Percentage of received RTP to drop, 0 to 100, to simulate loss.
+    Process-wide.
+    """
+    tx_drop_pct: int = 0
+    """Percentage of sent RTP to drop, 0 to 100. Process-wide."""
     # SIP transaction timers (RFC 3261), process-wide
     sip_t1_ms: int = 500
+    """SIP timer T1 of RFC 3261 (round-trip estimate), 1 to 60000 ms.
+    Process-wide.
+    """
     sip_t2_ms: int = 4000
+    """SIP timer T2 of RFC 3261 (longest retransmission interval), 1 to
+    60000 ms. Process-wide.
+    """
     sip_t4_ms: int = 5000
-    sip_timeout_ms: int = 32000  # a request without a final answer fails (408)
-    # Body types understood besides the SDP, ("application/ISUP",): an INVITE
-    # that requires another one gets 415. None: none is refused.
+    """SIP timer T4 of RFC 3261 (longest a message stays in the network), 1 to
+    60000 ms. Process-wide.
+    """
+    sip_timeout_ms: int = 32000
+    """A request without a final answer fails (408) after this long, 1 to
+    600000 ms. Process-wide.
+    """
     accept_bodies: tuple[str, ...] | None = None
+    """Body types the application understands besides the SDP, such as
+    ("application/ISUP",): an incoming INVITE that requires another one gets
+    415. (): only the SDP. None: nothing is refused.
+    """
 
     def __post_init__(self):
         self.domain = self.domain or self.server

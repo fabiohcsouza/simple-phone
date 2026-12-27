@@ -54,7 +54,16 @@ def redact(raw: str) -> str:
 
 
 class Trace(list):
-    """The SIP messages of a call, in order."""
+    """The SIP messages of a call, in order: a list of SipMessage, from
+    `call.trace`.
+
+    Example:
+        ```python
+        print(call.trace.flow())  # ['INVITE', '100', '180', '200', 'ACK', ...]
+        print(call.trace.ladder())
+        call.trace.save("call.pcapng")  # for Wireshark
+        ```
+    """
 
     def flow(self) -> list[str]:
         """['INVITE', '100', '180', '200', 'ACK', 'BYE', '200']"""

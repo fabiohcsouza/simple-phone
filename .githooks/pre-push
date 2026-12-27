@@ -13,7 +13,7 @@ while read -r _ local_sha _ remote_sha; do
         changed+=$'\n'"$(git diff --name-only "$remote_sha" "$local_sha")"
     fi
 done
-# Same paths ci.yml ignores: text only needs the quick checks.
+# Text and examples need only the quick checks, which run the examples too.
 code="$(grep -vE '^$|\.md$|^docs/|^examples/api/|^LICENSE$' <<< "$changed" || true)"
 if [[ -z "$code" ]]; then
     exec bash scripts/check.sh

@@ -89,7 +89,7 @@ Changing `phone.settings` by hand changes nothing. Each setting is read at one o
 | | `amd_initial_silence_ms`, `amd_greeting_ms`, `amd_after_greeting_silence_ms`, `amd_total_ms`, `amd_voice_rms`, `amd_max_words` | `await call.amd(amd_greeting_ms=...)`, for the decisions still to come |
 | From the next call | Those above, and `codec`, `amd`, `text`, `follow_redirects`, `accept_transfers`, `capture_rtp`, `accept_bodies` | `await phone.configure(media="echo", ...)`, for that account. A ringing call also takes `media`, `wav`, `speaker`, `record` and `record_mix` in `call.answer(...)` |
 | When the account opens | `server`, `user`, `port`, `auth_user`, `domain`, `proxy`, `account_id`, `display_name`, `register`, `auto_register`, `register_expires`, `register_retry`, `register_headers`, `transport`, `bind_address`, `public_address`, `tls_ca_file`, `tls_verify`, `tls_cert_file`, `tls_key_file`, `local_port`, `rtp_port`, `rtp_range`, `keepalive`, `contact_rewrite`, `via_rewrite`, `sdp_nat_rewrite`, `ice`, `turn_server`, `turn_user`, `turn_password`, `srtp`, `rtcp_mux`, `rtcp_xr`, `prack`, `session_timer`, `session_expires`, `hold_type`, `mwi`, `publish` | `await account.close()`, then `await phone.account(...)` with the new values. Its calls end; the other accounts go on. The account of the phone itself needs the phone opened again, unless it was opened without one. `register()` and `unregister()` work at any time |
-| When the phone opens | `stun_servers`, `qos`, `ec_tail`, `ptime`, `vad`, `jb_init_ms`, `jb_max_ms`, `rx_drop_pct`, `tx_drop_pct`, `sip_t1_ms`, `sip_t2_ms`, `sip_t4_ms`, `sip_timeout_ms`, `compact_headers`, `user_agent`, `log_level`, `stats_interval`, `max_calls` | Leave the `async with` block and open the phone again: every call and account ends. They belong to the process, so every account shares the first phone's values, and an account that asks for another value is refused |
+| When the phone opens | `stun_servers`, `qos`, `ec_tail`, `ptime`, `vad`, `jb_init_ms`, `jb_max_ms`, `rx_drop_pct`, `tx_drop_pct`, `sip_t1_ms`, `sip_t2_ms`, `sip_t4_ms`, `sip_timeout_ms`, `compact_headers`, `user_agent`, `log_level`, `stats_interval`, `max_calls` | Leave the `async with` block and open the phone again: every call and account ends. They belong to the process, so every account shares the first phone's values, and an account that asks for another value is refused. `max_calls` is always the most one process takes, whatever you pass: use `Limits(max_calls=...)` |
 
 ### TLS
 
@@ -247,10 +247,10 @@ event = await call.wait_for(Call.Sip, lambda e: e.message.code == 183, timeout=1
 | `Call.Stats` | `stats`: `codec`, `rx_packets`, `rx_loss_percent`, `jitter_ms`, `rtt_ms`, `mos` |
 | `Call.Amd` | `amd.result`, `amd.reason`, `amd.leading_silence_ms` |
 | `Call.MediaChanged` | `status`, `held` |
-| `Call.Transaction` | `method`, `code`, `reason`, `request_id` of an in-dialog request |
+| `Call.Transaction` | `method`, `code`, `reason`, `request_id`: a transaction of the call changed state (INVITE, INFO, BYE...); `code` 200 or more is final |
 | `Call.TransferStatus`, `Call.TransferRequest` | `code`, `reason`, `final`, `success`; `target`, `accepted` |
 | `Call.Redirected`, `Call.Reinvite` | `target`, `followed`; `has_offer` |
-| `Call.Message`, `Call.Text` | `body`; `text` |
+| `Call.Message`, `Call.Text` | `from_uri`, `content_type`, `body`; `text` |
 | `Call.Info` | `bodies`: a list of `Body`, empty when the INFO had none |
 
 | Phone event | Fields |
@@ -260,12 +260,12 @@ event = await call.wait_for(Call.Sip, lambda e: e.message.code == 183, timeout=1
 | `AsyncPhone.Registration` | `code`, `reason`, `active`, `expires` (seconds granted) |
 | `AsyncPhone.Sip` | `message`, for REGISTER, OPTIONS and others outside a call |
 | `AsyncPhone.Message`, `AsyncPhone.Typing` | `from_uri`, `body`; `from_uri`, `typing` |
-| `AsyncPhone.Presence`, `AsyncPhone.DialogState` | `uri`, `online`, `note`, `activity` (`"away"`, `"busy"` or `None`); `uri`, `state` |
+| `AsyncPhone.Presence`, `AsyncPhone.DialogState` | `uri`, `online`, `status`, `note`, `activity` (`"away"`, `"busy"` or `None`); `uri`, `state` |
 | `AsyncPhone.Mwi` | `waiting`, `body` |
 | `AsyncPhone.PublishFailed` | The server refuses `Settings.publish`: `code` (405, 489...), `reason`. Comes once, until a PUBLISH works; each REGISTER tries again |
 | `AsyncPhone.Rejected` | `code`, `reason`, `remote_uri` of an INVITE refused before it became a call |
 | `AsyncPhone.Response`, `AsyncPhone.Nat` | Results of `request()` and `nat_type()` |
-| `AsyncPhone.DeviceLost` | `direction` (`capture`, `playback`), `reason`: the sound card failed; see [Sound devices](#sound-devices) |
+| `AsyncPhone.DeviceLost` | `direction` (`capture`, `playback`, `both`), `reason`: the sound card failed; see [Sound devices](#sound-devices) |
 | `AsyncPhone.Warning`, `AsyncPhone.Log` | `text` |
 
 `Phone.<Name>` is the same type as `AsyncPhone.<Name>`. To add events of your own, subclass `CallEvent` and call `call.emit(event)`.

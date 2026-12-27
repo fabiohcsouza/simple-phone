@@ -54,9 +54,12 @@ def _lines(head: str) -> list[str]:
 class Body:
     """A body of a SIP message: SDP, ISUP, text..."""
 
-    content_type: str  # with its parameters
+    content_type: str
+    """Type/subtype, with its parameters."""
     data: bytes
-    disposition: str = ""  # Content-Disposition
+    """The content."""
+    disposition: str = ""
+    """The Content-Disposition. Empty: none."""
 
 
 def _split(data: bytes) -> tuple[list[str], bytes]:
@@ -90,19 +93,32 @@ def _parts(content_type: str, body: bytes) -> list[Body]:
 
 @dataclass
 class SipMessage:
-    direction: str  # "TX" sent by us, "RX" received
+    """A SIP message as it was sent or received."""
+
+    direction: str
+    """"TX" sent by us, "RX" received."""
     transport: str
-    peer: str  # host:port of the other side
-    raw: str  # bytes that are not UTF-8 are escaped (surrogateescape)
+    """The transport it went over, as PJSIP names it."""
+    peer: str
+    """host:port of the other side."""
+    raw: str
+    """The whole message; bytes that are not UTF-8 are escaped (surrogateescape)."""
     at: float = field(default_factory=time.time)
+    """When it was sent or received, in epoch seconds."""
     first_line: str = ""
-    method: str | None = None  # requests
-    code: int | None = None  # responses
+    """The request line or status line."""
+    method: str | None = None
+    """Method of a request; None for a response."""
+    code: int | None = None
+    """Status code of a response; None for a request."""
     reason: str = ""
-    # Lower-case header name -> first value.
+    """Reason phrase of a response."""
     headers: dict[str, str] = field(default_factory=dict)
+    """Header name in lower case, long form, to its first value."""
     cseq_method: str | None = None
+    """Method of the CSeq header."""
     cseq_number: int | None = None
+    """Number of the CSeq header."""
 
     def __post_init__(self) -> None:
         lines, _ = _split(self.data)
@@ -120,10 +136,12 @@ class SipMessage:
 
     @property
     def is_request(self) -> bool:
+        """True for a request, False for a response."""
         return self.method is not None
 
     @property
     def call_id(self) -> str:
+        """The Call-ID header, or ""."""
         return self.headers.get("call-id", "")
 
     @property
@@ -149,6 +167,7 @@ class SipMessage:
 
     @property
     def has_sdp(self) -> bool:
+        """Whether a body of the message is SDP."""
         return any("application/sdp" in b.content_type.lower() for b in self.bodies)
 
     @property

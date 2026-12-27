@@ -41,11 +41,15 @@ class AudioFrame:
     """16-bit little-endian mono PCM."""
 
     pcm: bytes
+    """The samples."""
     rate: int = 8000
+    """Samples per second."""
     at: float = field(default_factory=time.time)
+    """When the frame was made, in epoch seconds."""
 
     @property
     def seconds(self):
+        """How long the audio lasts."""
         return len(self.pcm) / 2 / self.rate
 
 
@@ -56,8 +60,10 @@ class Stream:
     def __init__(self, buffer):
         self._port = buffer  # core StreamBuffer; the native port stays in core
         self.rate = buffer.rate
+        """Samples per second of the audio write() takes."""
 
     def write(self, audio):
+        """Queue PCM bytes, or an AudioFrame of the stream's rate, to be sent."""
         if isinstance(audio, AudioFrame):
             if audio.rate != self.rate:
                 raise ValueError(f"frame at {audio.rate} Hz, stream at {self.rate} Hz")
@@ -65,6 +71,7 @@ class Stream:
         self._port.write(audio)
 
     def clear(self):
+        """Drop what was not played yet."""
         self._port.clear()
 
     @property
@@ -73,6 +80,7 @@ class Stream:
         return self._port.pending()
 
     async def drain(self):
+        """Wait until everything written has played."""
         while self._port.pending() > 0:
             await asyncio.sleep(0.02)
 
@@ -92,7 +100,9 @@ class Playback:
     """A sound that is playing, from phone.playing() or call.playing()."""
 
     def __init__(self, seconds, set_paused, start=0.0, length=math.inf):
-        self.paused = self._held = False
+        self.paused = False
+        """True from pause() until resume()."""
+        self._held = False
         self._seconds = seconds  # of sound still to play
         self._set_paused = set_paused
         # seconds into the file, and since when it has been playing from there
@@ -108,6 +118,7 @@ class Playback:
         self._set(True)
 
     def resume(self) -> None:
+        """Go on from where pause() stopped."""
         self._set(False)
 
     def position(self) -> float:
@@ -202,14 +213,23 @@ async def playing(
 
 
 class STT(Protocol):
-    async def transcribe(self, pcm: bytes, rate: int) -> str: ...
+    """A speech-to-text engine."""
+
+    async def transcribe(self, pcm: bytes, rate: int) -> str:
+        """The words in 16-bit mono PCM at `rate`."""
+        ...
 
 
 class TTS(Protocol):
-    def synthesize(self, text: str) -> AsyncIterator[AudioFrame]: ...
+    """A text-to-speech engine."""
+
+    def synthesize(self, text: str) -> AsyncIterator[AudioFrame]:
+        """The speech for `text`, as AudioFrames."""
+        ...
 
 
 def rms(pcm):
+    """The loudness (root mean square) of 16-bit PCM; 0 for none."""
     samples = array.array("h", pcm)
     if sys.byteorder == "big":
         samples.byteswap()
@@ -233,6 +253,7 @@ def noise(seconds, *, rate=8000, level=3000, seed=1) -> bytes:
 
 
 def silence(seconds, *, rate=8000) -> bytes:
+    """`seconds` of silence."""
     return bytes(2 * round(rate * seconds))
 
 
@@ -369,13 +390,20 @@ class Segmenter:
 
 @dataclass
 class Utterance:
+    """Something the other side said, and its transcription."""
+
     text: str
-    pcm: bytes  # 16-bit mono at `rate`
+    """The words the STT heard."""
+    pcm: bytes
+    """Its audio, 16-bit mono at `rate`."""
     rate: int = 8000
+    """Samples per second of `pcm`."""
     at: float = field(default_factory=time.time)
+    """When it was transcribed, in epoch seconds."""
 
     @property
     def seconds(self):
+        """How long it lasts."""
         return len(self.pcm) / 2 / self.rate
 
 
@@ -430,6 +458,7 @@ class WhisperSTT:
         self.model = None
 
     async def load(self):
+        """Load the model now instead of on the first use."""
         await asyncio.to_thread(self._load)
 
     def _load(self):
@@ -444,6 +473,7 @@ class WhisperSTT:
         return self.model
 
     async def transcribe(self, pcm, rate=8000):
+        """The words in 16-bit mono PCM at `rate`."""
         return await asyncio.to_thread(self._transcribe, pcm, rate)
 
     def _transcribe(self, pcm, rate):
@@ -484,6 +514,7 @@ class PiperTTS:
         self.voice = None
 
     async def load(self):
+        """Load the voice now instead of on the first use."""
         await asyncio.to_thread(self._load)
 
     def _load(self):
@@ -503,6 +534,7 @@ class PiperTTS:
         return self.voice
 
     async def synthesize(self, text):
+        """The speech for `text`: one AudioFrame a sentence."""
         loop = asyncio.get_running_loop()
         queue = asyncio.Queue()
 

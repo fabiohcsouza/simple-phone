@@ -18,6 +18,15 @@ class Phone(PhoneEvents):
     thread (like httpx.Client next to httpx.AsyncClient).
 
     Handlers registered here run on that loop: write them as `async def`.
+
+    Example:
+        ```python
+        from simple_phone import Phone
+
+        with Phone(server="pbx.example.com", user="1001", password="...") as phone:
+            with phone.call("1002") as call:
+                call.dtmf("1234#")
+        ```
     """
 
     def __init__(self, *args, **kwargs):
@@ -25,6 +34,7 @@ class Phone(PhoneEvents):
 
     @classmethod
     def from_profile(cls, path, **kwargs) -> Phone:
+        """AsyncPhone.from_profile(), as a Phone."""
         phone = cls.__new__(cls)
         phone._start(AsyncPhone.from_profile, path, **kwargs)
         return phone

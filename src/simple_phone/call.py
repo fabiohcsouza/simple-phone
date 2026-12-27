@@ -45,21 +45,48 @@ E = TypeVar("E", bound=Event)  # wait_for(Call.Dtmf) returns a Call.Dtmf
 
 class Call(CallEvents):
     """One call. Get it from phone.dial(), phone.call(), Phone.Incoming, or
-    Phone.Transferred."""
+    Phone.Transferred.
+
+    Example:
+        ```python
+        call = await phone.dial("1002")
+        await call.answered(timeout=30)
+        await call.play("notice.wav")
+        await call.dtmf("1234#")
+        report = await call.hangup()
+        ```
+    """
 
     AUDIO_RATE = 8000  # call.audio(): 16-bit mono PCM, 20 ms frames
 
     def __init__(self, phone, ref, incoming=False):
         self.phone = phone
+        """The AsyncPhone (account) the call belongs to."""
         self.ref = ref
+        """Name of the call inside this library."""
         self.incoming = incoming
-        self.destination = None  # the URI dialed, for outgoing calls
-        self.call_id = self.remote_uri = self.state = None
-        self.code, self.reason = None, ""  # last SIP status
+        """True for a call received, False for one dialed."""
+        self.destination = None
+        """The URI dialed by dial(); None for other calls."""
+        self.call_id = None
+        """SIP Call-ID; None until it is known."""
+        self.remote_uri = None
+        """URI of the other side; None until it is known."""
+        self.state = None
+        """CALLING, EARLY, CONNECTING, CONFIRMED, DISCONNECTED or INCOMING;
+        None before the first Call.StateChanged."""
+        self.code = None
+        """Last SIP status code; None before the first one."""
+        self.reason = ""
+        """Text of that status."""
         self.answered_at = None
-        self.timeline = []  # every typed event of this call, in order
-        self.transcript = []  # (speaker, text): "local" said, "remote" heard
-        self.report: Report | None = None  # set when the call is over
+        """When the call was answered, in epoch seconds; None if it was not."""
+        self.timeline = []
+        """Every typed event of this call, in order."""
+        self.transcript = []
+        """(speaker, text) pairs: "local" from say(), "remote" from listen()."""
+        self.report: Report | None = None
+        """What happened in the call; None until it is over."""
         # wait_for(Call.Sip) twice finds two messages: each event type resumes
         # after its own previous match, without hiding other types.
         self._cursors = {}
@@ -77,6 +104,7 @@ class Call(CallEvents):
 
     @property
     def trace(self) -> Trace:
+        """The SIP messages of the call so far."""
         return Trace(e.message for e in self.timeline if isinstance(e, self.Sip))
 
     @property
@@ -112,10 +140,12 @@ class Call(CallEvents):
 
     @property
     def dtmf_sent(self) -> str:
+        """The DTMF digits sent so far."""
         return "".join(e.digit for e in self.timeline if isinstance(e, self.DtmfSent))
 
     @property
     def dtmf_received(self) -> str:
+        """The DTMF digits received so far."""
         return "".join(e.digit for e in self.timeline if isinstance(e, self.Dtmf))
 
     def _push(self, event):
@@ -184,6 +214,9 @@ class Call(CallEvents):
         await self._do(Native.accept, code, bodies, media)
 
     async def reject(self, code=486, *, bodies=()) -> None:
+        """Refuse a ringing incoming call with `code`, 300 to 699. `bodies`: `Body`s
+        to send with it.
+        """
         await self._do(Native.reject, code, bodies)
 
     async def hangup(self, timeout=10, *, bodies=()) -> Report:
@@ -210,6 +243,9 @@ class Call(CallEvents):
         )
 
     async def unhold(self, timeout=None) -> CallEvents.MediaChanged:
+        """Take the far end off hold. Returns the Call.MediaChanged that confirms
+        it, once the re-INVITE is answered.
+        """
         return await self._then(
             Native.unhold, (), self.MediaChanged, lambda e: not e.held, timeout
         )
@@ -229,7 +265,7 @@ class Call(CallEvents):
         await self._do(Native.conference, other, enabled)
 
     async def send_text(self, text) -> None:
-        """RTT (RFC 4103): send `text` as typed ("\b" erases). Needs
+        """RTT (RFC 4103): send `text` as typed ("\\b" erases). Needs
         Settings(text=True) on both sides; arrives there as Call.Text."""
         await self._do(Native.send_text, text)
 
@@ -238,9 +274,15 @@ class Call(CallEvents):
         return await self._do(Native.describe, media)
 
     async def mute(self, enabled=True) -> None:
+        """Send silence in place of what the call transmits (microphone, WAV,
+        streams...); mute(False) undoes it.
+        """
         await self._do(Native.mute, enabled)
 
     async def gain(self, microphone=1.0, speaker=1.0) -> None:
+        """Set the level of what the call sends (`microphone`) and of what it
+        receives (`speaker`), as factors from 0 to 4; 1.0 is unchanged.
+        """
         await self._do(Native.gain, microphone, speaker)
 
     async def record(self, path=None, mix="received") -> None:

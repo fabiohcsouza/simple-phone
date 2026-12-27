@@ -25,6 +25,18 @@ sudo apt-get install build-essential git pkg-config swig libasound2-dev   # Ubun
 
 Os testes unitários fazem chamadas de verdade entre contas em 127.0.0.1. Nada sai da máquina.
 
+## Site da documentação
+
+```bash
+bash scripts/docs.sh                          # serve em http://localhost:8000 e acompanha as mudanças
+bash scripts/docs.sh serve -a 127.0.0.1:8765  # outra porta
+bash scripts/docs.sh build                    # grava build/site e falha em qualquer aviso
+```
+
+Só precisa do uv: as ferramentas (o grupo `docs`, Python 3.12 ou mais novo) vão para `build/docs-venv`, sem instalar o projeto, então o PJSIP não é compilado. A aparência é do tema [zensical-folio](https://github.com/fabiohcsouza/zensical-folio), fixado por tag nesse grupo. O `build` consulta no GitHub a última release e as estrelas mostradas no cabeçalho; sem rede, só avisa.
+
+`docs/build.py` junta as páginas em `build/docs`: `docs/index.md`, `docs/getting-started.md`, `docs/cli.md`, `CHANGELOG.md`, um guia para cada seção `##` de `docs/api.md`, uma página com `examples/api/` e a referência, que o mkdocstrings preenche a partir das docstrings. Uma seção `##` nova também entra no menu do `zensical.toml`, e um nome público novo em `REFERENCE` de `docs/build.py`; `tests/test_docs.py` falha até lá.
+
 ## Testes contra o Asterisk
 
 `tests/asterisk/` tem a configuração de um PABX pequeno: ramais 1001 e 1002 (senha `secret`), teste de eco no 600, DTMF no 601, ocupado no 602, hints para BLF e uma caixa postal para MWI.

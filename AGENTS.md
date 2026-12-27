@@ -8,6 +8,8 @@ Notes for coding agents (and people) working in this repository.
 
 Read [docs/architecture.md](docs/architecture.md) before changing anything under `src/simple_phone/core/`. The public API is described in [docs/api.md](docs/api.md) and the command in [docs/cli.md](docs/cli.md); update them, and their `.pt-BR.md` copies, with the code. `skills/simple-phone/` is the skill that teaches an agent to use the library: copy `docs/api.md` and `docs/cli.md` into its `references/` (`check.sh` fails when they differ), and update `SKILL.md` when a pattern or a gotcha changes.
 
+`bash scripts/docs.sh build` builds the documentation site from these files and the docstrings (see [docs/development.md](docs/development.md#documentation-site)); `tests/test_docs.py` checks its pages.
+
 ## Layout
 
 | Path | Contents |

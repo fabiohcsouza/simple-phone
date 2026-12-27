@@ -1,0 +1,68 @@
+# The documentation site. `docs/build.py` gathers the pages in build/docs and runs Zensical: `bash scripts/docs.sh`.
+[project]
+site_name = "simple-phone"
+site_url = "https://fabiohcsouza.github.io/simple-phone/"
+site_description = "A SIP phone for testing calls, as a command and as a Python library"
+copyright = "simple-phone is GPL-2.0-or-later, as PJSIP."
+docs_dir = "build/docs"
+site_dir = "build/site"
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = "getting-started.md" },
+  { "Command line" = "command-line.md" },
+  { "Guides" = [
+    { "A phone" = "guides/a-phone.md" },
+    { "Calls" = "guides/calls.md" },
+    { "Bodies" = "guides/bodies.md" },
+    { "Events" = "guides/events.md" },
+    { "Outside a call" = "guides/outside-a-call.md" },
+    { "Media" = "guides/media.md" },
+    { "Capabilities and errors" = "guides/capabilities-and-errors.md" },
+    { "PJSUA2 directly" = "guides/pjsua2-directly.md" },
+  ] },
+  { "Reference" = [
+    { "Overview" = "reference/index.md" },
+    { "Phone" = "reference/phone.md" },
+    { "Call" = "reference/call.md" },
+    { "Events" = "reference/events.md" },
+    { "Settings and models" = "reference/settings.md" },
+    { "Media" = "reference/media.md" },
+    { "Errors" = "reference/errors.md" },
+  ] },
+  { "More" = [
+    { "Examples" = "examples.md" },
+    { "Changelog" = "changelog.md" },
+  ] },
+]
+
+[project.theme]
+name = "folio"
+custom_dir = "build/overrides"  # docs/build.py writes the release and the stars there
+icon.logo = "lucide/phone"
+
+[project.extra.folio]
+github = "fabiohcsouza/simple-phone"
+pypi = "simple-phone"
+links = [
+  { name = "Docs", href = "getting-started/" },
+  { name = "Command line", href = "command-line/" },
+  { name = "Reference", href = "reference/" },
+]
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+allow_inspection = false  # read the source: the build never imports the package or its compiled extension
+filters = ["!^_"]
+heading_level = 2
+line_length = 80
+members_order = "source"
+merge_init_into_class = true
+separate_signature = true
+show_bases = false
+show_if_no_docstring = false  # what has no docstring is internal and stays out of the reference
+show_root_full_path = false
+show_root_heading = true
+show_signature_annotations = true
+show_source = false

@@ -56,6 +56,17 @@ class AsyncPhone(PhoneEvents):
     accounts on the same endpoint come from phone.account().
 
     Handlers: `@phone.on(Call.Dtmf, digit="#")`. Streams: `phone.events()`.
+
+    Example:
+        ```python
+        from simple_phone import AsyncPhone
+
+        async with AsyncPhone(
+            server="pbx.example.com", user="1001", password="..."
+        ) as phone:
+            async with phone.call("1002") as call:
+                await call.dtmf("1234#")
+        ```
     """
 
     def __init__(
@@ -75,16 +86,22 @@ class AsyncPhone(PhoneEvents):
             settings = replace(settings, **fields)
         self.stt, self.tts = stt, tts  # for call.listen() / call.say()
         self.limits = limits or Limits()
+        """How many calls this phone dials at once, and how fast."""
         self.timeouts = timeouts or Timeouts()
+        """Default waits, in seconds."""
         # The endpoint takes up to MAX_CALLS calls (the compiled limit);
         # Limits only paces the calls this phone dials.
         self.settings = replace(settings, max_calls=MAX_CALLS)
+        """The Settings in use; `max_calls` is the most the endpoint takes."""
         if not settings.user:  # PJSIP alone; "": what belongs to no account
             self.settings.account_id = ""
         self.password = password  # Digest; the login is Settings.auth_user
         self.registered = False
-        self.reg = None  # last REGISTER status, e.g. "200 OK"
-        self.errors = []  # exceptions raised by handlers
+        """Whether the account is registered now."""
+        self.reg = None
+        """Last REGISTER status, e.g. "200 OK"; None before the first one."""
+        self.errors = []
+        """Exceptions raised by handlers."""
         self._hub: _Hub | None = None
         self._owner = True
         self._closing = None  # set while an account closes
@@ -107,6 +124,7 @@ class AsyncPhone(PhoneEvents):
 
     @property
     def account_id(self) -> str:
+        """Settings.account_id; "" for a phone without an account."""
         return self.settings.account_id
 
     @property
@@ -278,6 +296,10 @@ class AsyncPhone(PhoneEvents):
     # -- registration --
 
     async def wait_registered(self, timeout=None) -> None:
+        """Wait until the account is registered. Raises RegistrationFailed (or
+        AuthFailed) when refused, WaitTimeout after `timeout` seconds (default:
+        Timeouts.register).
+        """
         timeout = timeout or self.timeouts.register
 
         async def until():
@@ -293,11 +315,15 @@ class AsyncPhone(PhoneEvents):
             raise WaitTimeout("REGISTER", timeout, self.reg) from None
 
     async def register(self, timeout=None) -> None:
+        """Send REGISTER, then wait_registered()."""
         self._reg_failure = None
         await self._run(self._endpoint.set_registration, True, self.account_id)
         await self.wait_registered(timeout)
 
     async def unregister(self, timeout=None) -> None:
+        """Unregister and wait for it: WaitTimeout after `timeout` seconds (default:
+        Timeouts.register).
+        """
         await self._run(self._endpoint.set_registration, False, self.account_id)
 
         async def until():
@@ -428,11 +454,13 @@ class AsyncPhone(PhoneEvents):
             self._pending.pop(request_id, None)
 
     async def options(self, target, **kwargs) -> PhoneEvents.Response:
+        """request("OPTIONS", target): is the other side there, and what can it do."""
         return await self.request("OPTIONS", target, **kwargs)
 
     async def message(
         self, target, text, content_type="text/plain", **kwargs
     ) -> PhoneEvents.Response:
+        """Send a MESSAGE outside a call. Returns the final Phone.Response."""
         return await self.request(
             "MESSAGE", target, text, content_type=content_type, **kwargs
         )
@@ -448,6 +476,7 @@ class AsyncPhone(PhoneEvents):
         )
 
     async def unsubscribe(self, target) -> None:
+        """Stop watching `target` (presence or dialog state)."""
         await self._run(self._endpoint.unsubscribe, target, self.account_id)
 
     async def set_presence(self, online=True, note="", activity=None) -> None:
@@ -541,9 +570,15 @@ class AsyncPhone(PhoneEvents):
         return Capabilities(version=__version__, platform=sys.platform, **native)
 
     async def devices(self) -> list[dict]:
+        """The sound cards: dicts with id, name, driver, inputs and outputs. `id` is
+        what Settings.capture_device and playback_device take.
+        """
         return await self._run(self._endpoint.devices)
 
     async def codecs(self) -> list[dict]:
+        """PJSIP's codecs: dicts with id (such as "PCMA/8000/1") and priority, 0 for
+        one that is off.
+        """
         return await self._run(self._endpoint.codecs)
 
     async def ip_changed(self) -> None:

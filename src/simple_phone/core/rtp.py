@@ -9,12 +9,20 @@ _RECORD = struct.Struct("=qI??64s64s")
 
 @dataclass(frozen=True)
 class RtpPacket:
-    at: float  # epoch seconds
-    direction: str  # TX or RX
-    kind: str  # RTP or RTCP
-    source: str  # host:port
+    """An RTP or RTCP packet of a call, copied at PJSIP's media transport."""
+
+    at: float
+    """When it passed, in epoch seconds."""
+    direction: str
+    """TX (sent) or RX (received)."""
+    kind: str
+    """RTP or RTCP."""
+    source: str
+    """Where it came from, host:port."""
     target: str
-    data: bytes = field(repr=False)  # header and payload; SRTP is decrypted
+    """Where it went, host:port."""
+    data: bytes = field(repr=False)
+    """The packet from its RTP header on; with SRTP, decrypted."""
 
 
 def read_packets(records: bytes) -> list[RtpPacket]:

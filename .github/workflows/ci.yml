@@ -7,13 +7,11 @@ on:
     paths-ignore: # text only: run bash scripts/check.sh locally instead
       - "**.md"
       - "docs/**"
-      - "examples/api/**"
       - "LICENSE"
   pull_request:
     paths-ignore:
       - "**.md"
       - "docs/**"
-      - "examples/api/**"
       - "LICENSE"
   workflow_dispatch:
 

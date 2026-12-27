@@ -184,7 +184,7 @@ def examples_page() -> str:
     for path in sorted((ROOT / EXAMPLES).glob("*.py")):
         source = path.read_text(encoding="utf-8")
         module = ast.parse(source)
-        text = ast.get_docstring(module)
+        text = ast.get_docstring(module) or path.stem  # every example has one
         title = text.splitlines()[0].split(":")[0].rstrip(".,")
         code = "".join(source.splitlines(True)[module.body[0].end_lineno :]).strip()
         url = f"{GITHUB}blob/main/{EXAMPLES}/{path.name}"

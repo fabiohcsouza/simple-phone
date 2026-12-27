@@ -30,6 +30,7 @@ PAGES = {
     "docs/getting-started.md": "getting-started.md",
     "docs/cli.md": "command-line.md",
     "CHANGELOG.md": "changelog.md",
+    "docs/about.md": "about.md",
 }
 API = "docs/api.md"
 EXAMPLES = "examples/api"

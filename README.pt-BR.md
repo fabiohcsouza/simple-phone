@@ -7,13 +7,17 @@
 [![Downloads](https://img.shields.io/pypi/dm/simple-phone)](https://pypistats.org/packages/simple-phone)
 [![License](https://img.shields.io/pypi/l/simple-phone)](https://github.com/fabiohcsouza/simple-phone/blob/main/LICENSE)
 
+**Documentação:** <https://fabiohcsouza.github.io/simple-phone/>
+
 *[English](README.md)*
 
 Telefone SIP para testar chamadas, como comando e como biblioteca Python. O PJSIP 2.18 já vem compilado dentro do wheel, então não há nada para compilar.
 
 ## Instalar
 
-Linux x86_64, Windows x64 e macOS 11 ou mais novo em Apple Silicon e Intel, Python 3.11 a 3.15 (os extras `stt` e `tts` até a 3.14, ou 3.13 em um Mac Intel: o onnxruntime, de que os dois precisam, não tem wheels para as mais novas; lá eles não instalam nada, e os motores dizem o motivo; no Mac eles pedem macOS 13 no Intel e 14 no Apple Silicon). No Linux, a única biblioteca do sistema de que ele precisa é a ALSA, que todo desktop Linux tem. O SIP vai por UDP, TCP e TLS, com SRTP.
+Linux x86_64, Windows x64 e macOS 11 ou mais novo em Apple Silicon e Intel, Python 3.11 a 3.15. No Linux, a única biblioteca do sistema de que ele precisa é a ALSA, que todo desktop Linux tem. O SIP vai por UDP, TCP e TLS, com SRTP.
+
+Os extras `stt` e `tts` funcionam até o Python 3.14, ou 3.13 em um Mac Intel: o onnxruntime, de que os dois precisam, não tem wheels para os mais novos, então lá eles não instalam nada e os motores dizem o motivo. No Mac, eles pedem macOS 13 no Intel e 14 no Apple Silicon.
 
 ```bash
 pip install simple-phone                  # ou: uv add simple-phone
@@ -74,9 +78,9 @@ simple-phone devices
 simple-phone call 1002 --profile conta.json --json relatorio.json && echo "rota ok"
 ```
 
-Guarde uma conta num arquivo JSON e passe `--profile`: há exemplos para PABX, trunk, NAT e um atendedor de teste em [examples/accounts/](examples/accounts/) e [docs/cli.pt-BR.md#perfis](docs/cli.pt-BR.md#perfis).
+Guarde uma conta num arquivo JSON e passe `--profile`: há exemplos para PABX, trunk, NAT e um atendedor de teste em [examples/accounts/](https://github.com/fabiohcsouza/simple-phone/tree/main/examples/accounts/) e [docs/cli.pt-BR.md#perfis](https://github.com/fabiohcsouza/simple-phone/blob/main/docs/cli.pt-BR.md#perfis).
 
-Todas as opções, o relatório e os códigos de saída: [docs/cli.pt-BR.md](docs/cli.pt-BR.md).
+Todas as opções, o relatório e os códigos de saída: [docs/cli.pt-BR.md](https://github.com/fabiohcsouza/simple-phone/blob/main/docs/cli.pt-BR.md).
 
 ## Usar pelo Python
 
@@ -133,7 +137,7 @@ async with phone.call("1002") as call:
 assert call.report.mos >= 3.8
 ```
 
-O resto da API: [docs/api.pt-BR.md](docs/api.pt-BR.md). Exemplos que rodam numa máquina só, sem PABX: [examples/api/](examples/api/README.md).
+O resto da API: [docs/api.pt-BR.md](https://github.com/fabiohcsouza/simple-phone/blob/main/docs/api.pt-BR.md). Exemplos que rodam numa máquina só, sem PABX: [examples/api/](https://github.com/fabiohcsouza/simple-phone/blob/main/examples/api/README.md).
 
 ## O que faz
 
@@ -150,7 +154,7 @@ O resto da API: [docs/api.pt-BR.md](docs/api.pt-BR.md). Exemplos que rodam numa 
 
 ## Skill para agentes de IA
 
-[skills/simple-phone/](skills/simple-phone/SKILL.md) é uma [Agent Skill](https://agentskills.io): ensina um agente, como o Claude Code, a escrever código e comandos com o simple-phone, com a referência da API e do comando e as armadilhas de chamadas reais. O agente a carrega sozinho quando a tarefa fala de SIP, VoIP, PBX, tronco ou chamadas.
+[skills/simple-phone/](https://github.com/fabiohcsouza/simple-phone/blob/main/skills/simple-phone/SKILL.md) é uma [Agent Skill](https://agentskills.io): ensina um agente, como o Claude Code, a escrever código e comandos com o simple-phone, com a referência da API e do comando e as armadilhas de chamadas reais. O agente a carrega sozinho quando a tarefa fala de SIP, VoIP, PBX, tronco ou chamadas.
 
 Instale com o [`skills`](https://github.com/vercel-labs/skills), que a encontra neste repositório e a liga aos agentes que você escolher (Claude Code, Codex, Cursor e outros):
 
@@ -165,12 +169,13 @@ A skill escreve código para a biblioteca, então instale-a também (`pip instal
 
 ## Documentação
 
-- [docs/cli.pt-BR.md](docs/cli.pt-BR.md): o comando, as opções e o relatório.
-- [docs/api.pt-BR.md](docs/api.pt-BR.md): a API Python.
-- [docs/development.pt-BR.md](docs/development.pt-BR.md): build, testes, CI e publicação.
-- [docs/architecture.pt-BR.md](docs/architecture.pt-BR.md): como o código é organizado.
-- [skills/simple-phone/](skills/simple-phone/SKILL.md): a skill que ensina um agente de IA a usar a biblioteca.
-- [CHANGELOG.md](CHANGELOG.md): o que mudou em cada versão.
+- [docs/cli.pt-BR.md](https://github.com/fabiohcsouza/simple-phone/blob/main/docs/cli.pt-BR.md): o comando, as opções e o relatório.
+- [docs/api.pt-BR.md](https://github.com/fabiohcsouza/simple-phone/blob/main/docs/api.pt-BR.md): a API Python.
+- [Referência da API](https://fabiohcsouza.github.io/simple-phone/reference/): cada classe e função, a partir do código (em inglês).
+- [docs/development.pt-BR.md](https://github.com/fabiohcsouza/simple-phone/blob/main/docs/development.pt-BR.md): build, testes, CI e publicação.
+- [docs/architecture.pt-BR.md](https://github.com/fabiohcsouza/simple-phone/blob/main/docs/architecture.pt-BR.md): como o código é organizado.
+- [skills/simple-phone/](https://github.com/fabiohcsouza/simple-phone/blob/main/skills/simple-phone/SKILL.md): a skill que ensina um agente de IA a usar a biblioteca.
+- [CHANGELOG.md](https://github.com/fabiohcsouza/simple-phone/blob/main/CHANGELOG.md): o que mudou em cada versão.
 
 ## Licença
 

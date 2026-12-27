@@ -313,11 +313,12 @@ class AsyncPhone(PhoneEvents):
 
     # -- calls --
 
-    async def dial(self, target, *, headers=None, codec=None) -> Call:
+    async def dial(self, target, *, headers=None, codec=None, bodies=()) -> Call:
         """Call a number (sip:number@domain) or a sip: URI. Waits for a free
         slot (Limits), then returns at once; await call.answered() for the
         answer, or use `async with phone.call(...)`. codec: for this call,
-        in place of Settings.codec."""
+        in place of Settings.codec. bodies: `Body`s to send in the INVITE,
+        next to the SDP."""
         hub = self._require()
         # The Call exists before the core dials, so its first events find it.
         call = Call(self, uuid4().hex[:12])
@@ -332,6 +333,7 @@ class AsyncPhone(PhoneEvents):
                 self.account_id,
                 call.ref,
                 codec,
+                bodies,
                 undo=lambda _: endpoint.end_call(call.ref),  # cancelled: hang up
             )
         except BaseException:
@@ -341,11 +343,11 @@ class AsyncPhone(PhoneEvents):
 
     @contextlib.asynccontextmanager
     async def call(
-        self, target, *, headers=None, codec=None, timeout=None
+        self, target, *, headers=None, codec=None, bodies=(), timeout=None
     ) -> AsyncGenerator[Call]:
         """An answered call for the `async with` block, hung up after it.
         Raises CallFailed (486, 404...) if it is not answered."""
-        call = await self.dial(target, headers=headers, codec=codec)
+        call = await self.dial(target, headers=headers, codec=codec, bodies=bodies)
         try:
             await call.answered(timeout)
             yield call
@@ -355,7 +357,7 @@ class AsyncPhone(PhoneEvents):
                     await call.hangup()
 
     async def dial_all(
-        self, targets, handle, *, headers=None, codec=None
+        self, targets, handle, *, headers=None, codec=None, bodies=()
     ) -> list[tuple[str, object]]:
         """Dial every target within the Limits, run `await handle(call)` on
         each and hang up after. Returns [(target, result)] in the order given;
@@ -363,7 +365,9 @@ class AsyncPhone(PhoneEvents):
 
         async def one(target):
             try:
-                call = await self.dial(target, headers=headers, codec=codec)
+                call = await self.dial(
+                    target, headers=headers, codec=codec, bodies=bodies
+                )
             except PhoneError as error:
                 return target, error
             try:
@@ -386,7 +390,15 @@ class AsyncPhone(PhoneEvents):
     # -- requests outside a call --
 
     async def request(
-        self, method, target, body="", *, headers=None, content_type="", timeout=None
+        self,
+        method,
+        target,
+        body="",
+        *,
+        headers=None,
+        content_type="",
+        bodies=(),
+        timeout=None,
     ) -> PhoneEvents.Response:
         """Any request outside a dialog (OPTIONS, MESSAGE, NOTIFY...).
         Returns the final Phone.Response (method, code, reason). PJSUA sends
@@ -406,6 +418,7 @@ class AsyncPhone(PhoneEvents):
                 content_type,
                 self.account_id,
                 request_id,
+                bodies,
             )
             timeout = timeout or self.timeouts.request
             return await asyncio.wait_for(future, timeout)

@@ -19,7 +19,13 @@ from ..events import CallEvents as C
 from ..events import PhoneEvents as P
 from ..models import Report
 from .account import Account
-from .call import Call, add_headers, destroy_native
+from .call import (
+    Call,
+    add_bodies,
+    add_headers,
+    destroy_native,
+    set_content,
+)
 from .config import (
     DEVICES,
     MAX_ACCOUNTS,
@@ -70,6 +76,26 @@ def check_devices(count, capture, playback):
             raise ValueError(
                 f"{name}={index}: no such audio device (see simple-phone devices)"
             )
+
+
+def requires_unknown(bodies, understood):
+    """Whether a body that must be understood (RFC 3204: unless it says
+    handling=optional) is neither SDP nor of an `understood` type."""
+    known = {"application/sdp", *(kind.lower() for kind in understood)}
+    for body in bodies:
+        kind = body.content_type.partition(";")[0].strip().lower()
+        # shortcut: the parts inside a nested multipart are not looked at, do
+        # it when a peer sends one with a part that is required.
+        if kind in known or kind.startswith("multipart/"):
+            continue
+        handling = "required"
+        for param in body.disposition.split(";")[1:]:
+            name, _, value = param.partition("=")
+            if name.strip().lower() == "handling":
+                handling = value.strip().strip('"').strip().lower()
+        if handling == "required":
+            return True
+    return False
 
 
 class LogWriter(pj.LogWriter):
@@ -771,7 +797,9 @@ class Endpoint:
         account = self.account_for(account_id)
         account.register(active)
 
-    def start_call(self, target, headers=(), account_id=None, ref=None, codec=None):
+    def start_call(
+        self, target, headers=(), account_id=None, ref=None, codec=None, bodies=()
+    ):
         """Dial; the call takes `ref` (or a new one) and `codec` (or its
         account's). Returns the URI dialed."""
         self.reap()
@@ -787,6 +815,7 @@ class Endpoint:
             call.config = replace(call.config, codec=codec)
         params = call.media_op()
         add_headers(params.txOption.headers, headers)
+        add_bodies(params.txOption, bodies, alone=False)
         self.calls[call.ref] = call
         self.dialing = call.ref
         call.destination = destination
@@ -844,6 +873,7 @@ class Endpoint:
         content_type="",
         account_id=None,
         request_id=0,
+        bodies=(),
     ):
         """Out-of-dialog request (OPTIONS, MESSAGE, NOTIFY...). The final
         response arrives as a Response event with this request_id."""
@@ -852,10 +882,7 @@ class Endpoint:
         pj.setRequestToken(params, request_id)
         params.method = method.upper()
         params.txOption.targetUri = self.verified_uri(account.config.uri(target))
-        add_headers(params.txOption.headers, headers)
-        if body:
-            params.txOption.contentType = content_type or "text/plain"
-            params.txOption.msgBody = body
+        set_content(params.txOption, headers, body, content_type, bodies)
         with self.routed(account, params.txOption.targetUri):
             account.sendRequest(params)
 
@@ -900,9 +927,30 @@ class Endpoint:
         )
         return call
 
-    def offer(self, call):
+    def offer(self, call, bodies=()):
         self.calls[call.ref] = call  # retain even a rejected call until DISCONNECTED
-        if len(self.calls) <= self.config.max_calls:
+        understood = call.config.accept_bodies
+        if len(self.calls) > self.config.max_calls:
+            call.pending = False
+            params = pj.CallOpParam()
+            params.statusCode = 486
+            call.hangup(params)
+        elif understood is not None and requires_unknown(bodies, understood):
+            call.pending = False
+            params = pj.CallOpParam()
+            params.statusCode = 415
+            accept = ["application/sdp", "multipart/mixed"]
+            seen = {x.lower() for x in accept}
+            for kind in understood:
+                if kind.lower() not in seen:
+                    seen.add(kind.lower())
+                    accept.append(kind)
+            add_headers(params.txOption.headers, [f"Accept: {', '.join(accept)}"])
+            # answer(), not hangup(): PJSUA delays a hangup made inside
+            # on_incoming_call, and then sends it without our headers.
+            call.ending = ("local", call.end_kind())
+            call.answer(params)
+        else:
             call.pending = True
             info = call.getInfo()
             self.emit(
@@ -913,11 +961,6 @@ class Endpoint:
             params = pj.CallOpParam()
             params.statusCode = 180
             call.answer(params)
-        else:
-            call.pending = False
-            params = pj.CallOpParam()
-            params.statusCode = 486
-            call.hangup(params)
 
     def finish(self, call):
         """A call is over: report it and let go of it.

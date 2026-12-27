@@ -177,21 +177,20 @@ class Call(CallEvents):
 
     # -- actions --
 
-    async def answer(self, code=200, **media) -> None:
-        """Answer (1xx keeps it ringing, e.g. 183). `media`: media, wav,
-        speaker, record for this call only, e.g. answer(media="echo")."""
-        if media:
-            await self._do(Native.configure, media)
-        await self._do(Native.accept, code)
+    async def answer(self, code=200, *, bodies=(), **media) -> None:
+        """Answer (1xx keeps it ringing, e.g. 183). `bodies`: `Body`s to send
+        next to the SDP. `media`: media, wav, speaker, record for this call
+        only, e.g. answer(media="echo")."""
+        await self._do(Native.accept, code, bodies, media)
 
-    async def reject(self, code=486) -> None:
-        await self._do(Native.reject, code)
+    async def reject(self, code=486, *, bodies=()) -> None:
+        await self._do(Native.reject, code, bodies)
 
-    async def hangup(self, timeout=10) -> Report:
+    async def hangup(self, timeout=10, *, bodies=()) -> Report:
         """Hang up (or decline) and wait for the final report."""
         if self.report is None:
             try:
-                await self._do(Native.end)
+                await self._do(Native.end, bodies)
             except PhoneError:
                 if self.report is None and self.state != "DISCONNECTED":
                     raise  # not just a race with the far end hanging up
@@ -385,14 +384,26 @@ class Call(CallEvents):
         return digits
 
     async def request(
-        self, method, body="", *, headers=None, content_type="", timeout=None
+        self,
+        method,
+        body="",
+        *,
+        headers=None,
+        content_type="",
+        bodies=(),
+        timeout=None,
     ) -> CallEvents.Transaction:
         """In-dialog request (INFO, MESSAGE...). Returns its final
         Call.Transaction (method, code, reason)."""
         lines = tuple(f"{k}: {v}" for k, v in (headers or {}).items())
         index = len(self.timeline)
         request_id = await self._do(
-            Native.send_request, method.upper(), lines, body, content_type
+            Native.send_request,
+            method.upper(),
+            lines,
+            body,
+            content_type,
+            bodies,
         )
         # Its own transaction: not a late answer to an earlier request, nor
         # one to a request sent at the same time.

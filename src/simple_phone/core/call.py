@@ -1,6 +1,7 @@
 """One call: state timeline, audio wiring and RTP statistics."""
 
 import gc
+import re
 import threading
 import time
 from collections import deque
@@ -10,6 +11,7 @@ from uuid import uuid4
 
 from .._native import pjsua2 as pj
 from ..events import CallEvents as C
+from ..events import PhoneEvents as P
 from ..models import Amd
 from .amd import LIMITS, Detector
 from .config import DTMF_DIGITS, RECORD_MIXES
@@ -28,7 +30,7 @@ from .metrics import (
 from .recording import Recording
 from .rtp import read_packets
 from .sdp import codec_names, keep_codecs
-from .sip import SipMessage
+from .sip import Body, SipMessage
 
 TAP_RATE = 8000  # received audio handed to Python: 16-bit mono, 20 ms frames
 _tokens = count(1)
@@ -146,6 +148,52 @@ def add_headers(vector, lines):
         header = pj.SipHeader()
         header.hName, header.hValue = name.strip(), value.strip()
         vector.append(header)
+
+
+_CONTENT_TYPE = re.compile(r"[^\s/;]+/[^\s/;]+[ \t]*(;.*)?")
+# shortcut: PJSIP prints no message over 4000 bytes (PJSIP_MAX_PKT_LEN) and says
+# nothing, the rest is for headers and SDP. Raise both when a body needs more.
+MAX_BODIES_BYTES = 1000
+PART_BYTES = 128  # boundary and headers of a multipart part: PJSIP writes up to 106
+
+
+def add_bodies(option, bodies, alone):
+    """`Body`s into a SipTxOption. `alone`: the message never has an SDP, so a
+    single body goes without the multipart around it."""
+    bodies = list(bodies)
+    for body in bodies:
+        if not isinstance(body, Body) or not isinstance(body.data, bytes):
+            raise TypeError("A body must be a Body with bytes in data")
+        if not body.data:  # PJSUA leaves an empty single body out
+            raise ValueError("A body must not be empty")
+        if not _CONTENT_TYPE.fullmatch(body.content_type):
+            raise ValueError(f"Not a type/subtype: {body.content_type!r}")
+        if set("\r\n\0") & set(body.content_type + body.disposition):
+            raise ValueError("No newlines in a content type or a disposition")
+    size = sum(
+        PART_BYTES
+        + len(body.data)
+        + len((body.content_type + body.disposition).encode(errors="surrogateescape"))
+        for body in bodies
+    )
+    if size > MAX_BODIES_BYTES:
+        raise ValueError(f"The bodies take {size} bytes of {MAX_BODIES_BYTES}")
+    alone = alone and len(bodies) == 1
+    for body in bodies:
+        pj.addBody(option, body.content_type, body.data, body.disposition, alone)
+        if alone and body.disposition:
+            add_headers(option.headers, [f"Content-Disposition: {body.disposition}"])
+
+
+def set_content(option, headers, body, content_type, bodies):
+    """Headers and content of a request: text in `body`, or `bodies`."""
+    if bodies and (body or content_type):
+        raise ValueError("Give bodies, or body and content_type, not both")
+    add_headers(option.headers, headers)
+    add_bodies(option, bodies, alone=True)
+    if body:
+        option.contentType = content_type or "text/plain"
+        option.msgBody = body
 
 
 def call_op(code=0, defaults=False):
@@ -428,7 +476,25 @@ class Call(pj.Call):
                 request_id=request_id,
             )
         except (AttributeError, pj.Error):
-            pass
+            return
+        # After the Transaction above: answering comes back here, with the 200.
+        # Outside the try, so that a failure to answer is not swallowed.
+        if (
+            tsx.role == pj.PJSIP_ROLE_UAS
+            and tsx.state == pj.PJSIP_TSX_STATE_TRYING
+            and tsx.method == "INFO"
+        ):
+            self.answer_info(tsx, state.src.rdata)
+
+    def answer_info(self, tsx, rdata):
+        """200 to an INFO that PJSUA leaves unanswered, and its content."""
+        message = SipMessage("RX", "", "", rdata.wholeMsg)
+        status = pj.answerInfo(tsx, rdata)
+        if status < 0:
+            return  # PJSUA answers it: DTMF, media control, trickle ICE
+        if status:
+            self.emit(P.Warning, text=f"INFO not answered: PJSIP status {status}")
+        self.emit(C.Info, bodies=message.bodies)
 
     def onInstantMessage(self, prm):
         self.emit(
@@ -788,26 +854,34 @@ class Call(pj.Call):
 
     # -- actions: called on the engine thread --
 
-    def accept(self, code=200):
+    def accept(self, code=200, bodies=(), media=None):
         """Answer: 1xx keeps it ringing (183 = early media), 2xx connects."""
         if not 100 <= code <= 299:
             raise ValueError("Use accept for 1xx/2xx, reject for rejection")
         if not self.pending:
             raise RuntimeError("No incoming call")
+        params = self.media_op(code)
+        add_bodies(params.txOption, bodies, alone=False)
+        if media:  # after the bodies: a refused one leaves the call as it was
+            self.configure(media)
         if code >= 200:
             self.endpoint.setup_audio(self.config)
             self.pending = False
-        self.answer(self.media_op(code))
+        self.answer(params)
 
-    def reject(self, code=486):
+    def reject(self, code=486, bodies=()):
         if not 300 <= code <= 699:
             raise ValueError("Rejection must be 300..699")
         if not self.pending:
             raise RuntimeError("No incoming call")
-        self.hangup(call_op(code))
+        params = call_op(code)
+        add_bodies(params.txOption, bodies, alone=True)
+        self.hangup(params)
 
-    def end(self):
-        self.hangup(call_op())
+    def end(self, bodies=()):
+        params = call_op()
+        add_bodies(params.txOption, bodies, alone=True)
+        self.hangup(params)
 
     def configure(self, changes):
         """Media of an incoming call, before it is answered."""
@@ -935,15 +1009,12 @@ class Call(pj.Call):
         self.microphone_gain, self.speaker_gain = microphone, speaker
         self.apply_gain()
 
-    def send_request(self, method, headers=(), body="", content_type=""):
+    def send_request(self, method, headers=(), body="", content_type="", bodies=()):
         """In-dialog request (INFO...). Returns its id: the request_id of the
         Transaction events of its responses."""
         params = pj.CallSendRequestParam()
         params.method = method.upper()
-        add_headers(params.txOption.headers, headers)
-        if body:
-            params.txOption.contentType = content_type or "text/plain"
-            params.txOption.msgBody = body
+        set_content(params.txOption, headers, body, content_type, bodies)
         self.sent_tsx = 0
         try:
             self.sendRequest(params)

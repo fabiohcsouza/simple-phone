@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .core.rtp import RtpPacket
-from .core.sip import SipMessage
+from .core.sip import Body, SipMessage
 from .models import Amd, Report, Stats
 
 
@@ -122,6 +122,10 @@ class CallEvents:
     @dataclass(kw_only=True)
     class Reinvite(CallEvent):
         has_offer: bool
+
+    @dataclass(kw_only=True)
+    class Info(CallEvent):  # in-dialog INFO that PJSUA does not handle itself
+        bodies: list[Body]  # the parts of a multipart; empty without a body
 
     @dataclass(kw_only=True)
     class Text(CallEvent):  # RTT received: characters as typed (\b erases)

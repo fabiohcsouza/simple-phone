@@ -3,6 +3,7 @@
 from .._native import pjsua2 as pj
 from ..events import PhoneEvents as P
 from .call import Call, destroy_native
+from .sip import SipMessage
 
 ONLINE = {pj.PJSUA_BUDDY_STATUS_ONLINE: True, pj.PJSUA_BUDDY_STATUS_OFFLINE: False}
 # RPID (RFC 4480), as far as PJSIP goes
@@ -174,4 +175,5 @@ class Account(pj.Account):
         call = Call(self, self.endpoint, prm.callId)
         info = call.getInfo()
         self.endpoint.dialogs[(self.account_id, info.callIdString)] = call.ref
-        self.endpoint.offer(call)
+        message = SipMessage("RX", "", "", prm.rdata.wholeMsg)
+        self.endpoint.offer(call, message.bodies)

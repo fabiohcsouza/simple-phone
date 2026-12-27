@@ -15,6 +15,7 @@ MEDIA_PORTS_PER_CALL = 8  # call, stream, tap, sink, player, recorder, tones, pl
 DTMF_DIGITS = set("0123456789*#ABCD")
 PRACK = ("off", "mandatory", "optional")  # in PJSUA_100REL_* order
 SESSION_TIMER = ("off", "optional", "required", "always")  # PJSUA_SIP_TIMER_*
+MIME_TYPE = re.compile(r"[\w!#$%&'*+.^`|~-]+/[\w!#$%&'*+.^`|~-]+", re.ASCII)
 # Not sips: that one asks for TLS on the whole way, and goes as it is
 HOST_PORT = re.compile(r"\bsip:(?:[^@>]*@)?(\[[^\]]+\]|[^:;?>]+)(?::(\d+))?", re.I)
 CHOICES = {
@@ -32,7 +33,7 @@ NEXT_CALL = {
     "media", "wav", "wav_loop", "speaker", "record", "record_mix", "capture_device",
     "playback_device", "codec", "follow_redirects", "accept_transfers", "text", "amd",
     "amd_initial_silence_ms", "amd_greeting_ms", "amd_after_greeting_silence_ms",
-    "amd_total_ms", "amd_voice_rms", "amd_max_words", "capture_rtp",
+    "amd_total_ms", "amd_voice_rms", "amd_max_words", "capture_rtp", "accept_bodies",
 }  # fmt: skip
 # One sound card per process: configure() changes these for every account, at
 # once when the card is in use.
@@ -151,6 +152,9 @@ class Config:
     sip_t2_ms: int = 4000
     sip_t4_ms: int = 5000
     sip_timeout_ms: int = 32000  # a request without a final answer fails (408)
+    # Body types understood besides the SDP, ("application/ISUP",): an INVITE
+    # that requires another one gets 415. None: none is refused.
+    accept_bodies: tuple[str, ...] | None = None
 
     def __post_init__(self):
         self.domain = self.domain or self.server
@@ -170,6 +174,12 @@ class Config:
             raise ValueError("session_expires must be 0 or at least 90 (RFC 4028)")
         if any(c in self.display_name + self.user_agent for c in "\r\n"):
             raise ValueError("display_name and user_agent must be one line")
+        accept = self.accept_bodies
+        if accept is not None and (
+            not isinstance(accept, (tuple, list))  # a TOML profile gives a list
+            or not all(isinstance(x, str) and MIME_TYPE.fullmatch(x) for x in accept)
+        ):
+            raise ValueError("accept_bodies must be a list of type/subtype")
         if self.turn_server and not self.ice:
             raise ValueError("TURN requires ICE")
         if not math.isfinite(self.stats_interval) or self.stats_interval <= 0:

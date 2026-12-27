@@ -118,6 +118,31 @@ static void simple_phone_find_acc(const pjsip_rx_data *rdata, pjsua_acc_id *acc_
 %}
 
 %inline %{
+// pjsua_call_on_tsx_state_changed answers only these three INFO, and the dialog
+// sends 500 to the others. Call it in on_call_tsx_state, which comes first.
+// -1: PJSUA answers this one; else the status of sending our 200.
+int answerInfo(const pj::SipTransaction &transaction, const pj::SipRxData &data)
+{
+    pjsip_transaction *tsx = (pjsip_transaction*)transaction.pjTransaction;
+    pjsip_rx_data *rdata = (pjsip_rx_data*)data.pjRxData;
+    pjsip_msg_body *body = rdata->msg_info.msg->body;
+    if (body && body->len &&
+        pj_stricmp2(&body->content_type.type, "application") == 0) {
+        const pj_str_t *subtype = &body->content_type.subtype;
+        if (pj_stricmp2(subtype, "media_control+xml") == 0 ||
+            pj_stricmp2(subtype, "dtmf-relay") == 0 ||
+            pj_stricmp2(subtype, "trickle-ice-sdpfrag") == 0)
+            return -1;
+    }
+    pjsip_tx_data *tdata;
+    pj_status_t status =
+        pjsip_endpt_create_response(tsx->endpt, rdata, 200, NULL, &tdata);
+    if (status == PJ_SUCCESS)
+        status = pjsip_tsx_send_msg(tsx, tdata);
+    return status;
+}
+%}
+%inline %{
 // A request whose To/Request-URI user matches no account (e.g. a DID the PBX
 // put there) goes to the account that owns the transport, i.e. the SIP port,
 // it arrived on. PJSUA alone only compares the transport type, so every
@@ -567,6 +592,63 @@ PyObject *frameBytes(const pj::MediaFrame &frame)
 }
 %}
 
+// The content of a message to send, from bytes: the std::string fields of
+// SipTxOption take only str. `alone` sets the single body of the message;
+// otherwise it is one more part of a multipart/mixed. GIL held: it reads them.
+%nothread addBody;
+%inline %{
+PyObject *addBody(pj::SipTxOption &option, const std::string &type, PyObject *data,
+                  const std::string &disposition, bool alone)
+{
+    char *bytes;
+    Py_ssize_t size;
+    if (PyBytes_AsStringAndSize(data, &bytes, &size))
+        return NULL;
+    if (alone) {
+        option.contentType = type;
+        option.msgBody.assign(bytes, (size_t)size);
+    } else {
+        pj::SipMultipartPart part;
+        const size_t slash = type.find('/');  // the parameters go with the subtype
+        part.contentType.type = type.substr(0, slash);
+        part.contentType.subType = type.substr(slash + 1);
+        part.body.assign(bytes, (size_t)size);
+        if (!disposition.empty()) {
+            pj::SipHeader header;
+            header.hName = "Content-Disposition";
+            header.hValue = disposition;
+            part.headers.push_back(header);
+        }
+        option.multipartContentType.type = "multipart";
+        option.multipartContentType.subType = "mixed";
+        option.multipartParts.push_back(part);
+    }
+    Py_RETURN_NONE;
+}
+%}
+
+%{
+// pjsip_inv_answer() makes each answer from the last one, body included, and
+// PJSUA wraps that body in a new multipart with the parts of the new answer.
+// Once a response to an INVITE is printed (retransmissions send that buffer),
+// leave in the message only the SDP PJSUA added last, if any: the one body not
+// made of text.
+static void simple_phone_keep_sdp(pjsip_msg *msg)
+{
+    const pjsip_cseq_hdr *cseq = PJSIP_MSG_CSEQ_HDR(msg);
+    pjsip_msg_body *body = msg->body;
+    if (!cseq || cseq->method.id != PJSIP_INVITE_METHOD || !body ||
+        pj_stricmp2(&body->content_type.type, "multipart"))
+        return;
+    pjsip_multipart_part *part = pjsip_multipart_get_first_part(body), *next;
+    if (!part)
+        return;
+    while ((next = pjsip_multipart_get_next_part(body, part)) != NULL)
+        part = next;
+    msg->body = part->body->print_body != &pjsip_print_text_body ? part->body : NULL;
+}
+%}
+
 %{
 static PyObject *sip_listener;  // called with each SIP message; see captureSip
 
@@ -604,11 +686,18 @@ static pj_status_t sip_sent(pjsip_tx_data *tdata)
     return PJ_SUCCESS;
 }
 
+static pj_status_t sip_response_sent(pjsip_tx_data *tdata)
+{
+    sip_sent(tdata);
+    simple_phone_keep_sdp(tdata->msg);
+    return PJ_SUCCESS;
+}
+
 // Where PJSUA's own logger of messages sits: next to the transport.
 static pjsip_module sip_capture = {
     NULL, NULL, { (char *)"mod-simple-phone-sip", 20 }, -1,
     PJSIP_MOD_PRIORITY_TRANSPORT_LAYER - 1, NULL, NULL, NULL, NULL,
-    &sip_received, &sip_received, &sip_sent, &sip_sent, NULL
+    &sip_received, &sip_received, &sip_sent, &sip_response_sent, NULL
 };
 %}
 

@@ -41,6 +41,7 @@ The most used settings:
 | `amd_initial_silence_ms`, `amd_greeting_ms`, `amd_after_greeting_silence_ms`, `amd_total_ms`, `amd_voice_rms`, `amd_max_words` | AMD limits; see [docs/cli.md](cli.md#who-answered-amd) | 2500, 2000, 800, 5000, 400, 6 |
 | `srtp`, `ice`, `stun_servers`, `public_address` | Media security and NAT | off |
 | `prack`, `session_timer` | 100rel and RFC 4028: `off`, `optional`, ... | `off` |
+| `accept_bodies` | Body types the application understands besides the SDP, e.g. `("application/ISUP",)`; an incoming INVITE that requires another gets 415 ([Bodies](#bodies)) | `None`: none refused |
 | `text`, `mwi` | Offer real-time text; subscribe to voicemail status | `False` |
 | `publish` | Send to the server, with PUBLISH (RFC 3903), what `set_presence()` says, once the account is registered, and again after it registers anew. It goes where calls do. Without it, only who subscribes to this account directly sees it | `False` |
 | `follow_redirects`, `accept_transfers` | Follow a 3xx; accept a REFER | `False`, `True` |
@@ -86,7 +87,7 @@ Changing `phone.settings` by hand changes nothing. Each setting is read at one o
 | | `record`, `record_mix` | `await call.record(path, mix=...)` |
 | | `capture_device`, `playback_device` | `await phone.configure(playback_device=...)`: at once, for every account |
 | | `amd_initial_silence_ms`, `amd_greeting_ms`, `amd_after_greeting_silence_ms`, `amd_total_ms`, `amd_voice_rms`, `amd_max_words` | `await call.amd(amd_greeting_ms=...)`, for the decisions still to come |
-| From the next call | Those above, and `codec`, `amd`, `text`, `follow_redirects`, `accept_transfers`, `capture_rtp` | `await phone.configure(media="echo", ...)`, for that account. A ringing call also takes `media`, `wav`, `speaker`, `record` and `record_mix` in `call.answer(...)` |
+| From the next call | Those above, and `codec`, `amd`, `text`, `follow_redirects`, `accept_transfers`, `capture_rtp`, `accept_bodies` | `await phone.configure(media="echo", ...)`, for that account. A ringing call also takes `media`, `wav`, `speaker`, `record` and `record_mix` in `call.answer(...)` |
 | When the account opens | `server`, `user`, `port`, `auth_user`, `domain`, `proxy`, `account_id`, `display_name`, `register`, `auto_register`, `register_expires`, `register_retry`, `register_headers`, `transport`, `bind_address`, `public_address`, `tls_ca_file`, `tls_verify`, `tls_cert_file`, `tls_key_file`, `local_port`, `rtp_port`, `rtp_range`, `keepalive`, `contact_rewrite`, `via_rewrite`, `sdp_nat_rewrite`, `ice`, `turn_server`, `turn_user`, `turn_password`, `srtp`, `rtcp_mux`, `rtcp_xr`, `prack`, `session_timer`, `session_expires`, `hold_type`, `mwi`, `publish` | `await account.close()`, then `await phone.account(...)` with the new values. Its calls end; the other accounts go on. The account of the phone itself needs the phone opened again, unless it was opened without one. `register()` and `unregister()` work at any time |
 | When the phone opens | `stun_servers`, `qos`, `ec_tail`, `ptime`, `vad`, `jb_init_ms`, `jb_max_ms`, `rx_drop_pct`, `tx_drop_pct`, `sip_t1_ms`, `sip_t2_ms`, `sip_t4_ms`, `sip_timeout_ms`, `compact_headers`, `user_agent`, `log_level`, `stats_interval`, `max_calls` | Leave the `async with` block and open the phone again: every call and account ends. They belong to the process, so every account shares the first phone's values, and an account that asks for another value is refused |
 
@@ -147,8 +148,8 @@ What a call can do:
 
 | Method | What it does |
 |---|---|
-| `answer(code=200, **media)` | Answer. `answer(183)` starts early media. `media="echo"`, `record="in.wav"` apply to this call |
-| `reject(code=486)`, `hangup()` | Refuse; hang up and return the report |
+| `answer(code=200, *, bodies=(), **media)` | Answer. `answer(183)` starts early media. `media="echo"`, `record="in.wav"` apply to this call. `bodies` as in [Bodies](#bodies) |
+| `reject(code=486, *, bodies=())`, `hangup(timeout=10, *, bodies=())` | Refuse; hang up and return the report |
 | `dtmf(digits, method="rfc4733")` | Send DTMF. Methods: `rfc4733`, `info`, `inband`. Returns at once; the digits go out one after the other, and a hang-up drops the ones left. A hold by either end drops the `rfc4733` ones too; `inband` ones wait for it to end. RTP events replace the audio, so `rfc4733` and `inband` digits wait for each other; one that waited and is then refused comes as `AsyncPhone.Warning` |
 | `gather(length=None, timeout=5, finish_on="#")` | Collect DTMF received |
 | `hold()`, `unhold()` | Return when the re-INVITE is answered. They wait behind another one under way, and try again after up to 4 s when both ends sent one at once (491) |
@@ -156,7 +157,7 @@ What a call can do:
 | `conference(other)` | Mix the audio of two calls |
 | `mute()`, `gain(microphone, speaker)` | Levels |
 | `levels()` | Audio level now, 0 to 100: `rx` from the far end, `tx` sent to it. Poll it for a VU meter |
-| `request(method, body)`, `message(text)`, `update()` | In-dialog INFO, MESSAGE, UPDATE |
+| `request(method, body="", *, bodies=())`, `message(text)`, `update()` | In-dialog INFO, MESSAGE, UPDATE |
 | `send_text(text)` | Real-time text (RFC 4103); needs `Settings(text=True)` on both sides |
 | `amd(timeout=10, settle=0, transcribe=0, **limits)` | Who answered: `human`, `machine`, `voicemail`, `sit`, `silence`, `unsure`, `ivr`. `settle` keeps listening for a later decision (a beep, SIT, or a voice after `silence`). `transcribe=8` also judges 8 s of words with the phone's STT (off by default: costly). `limits` are `amd_*` settings for this call only |
 | `dump()` | PJSUA's text dump of the call |
@@ -174,6 +175,47 @@ What a call knows:
 | `duration` | Seconds connected so far |
 | `dtmf_sent`, `dtmf_received`, `text_received`, `transcript` | What arrived |
 | `timeline` | Every event of the call, in order |
+
+## Bodies
+
+SIP-I, SIPREC, location and others send binary bodies next to the SDP, or in place of it. The library carries the bytes; the application makes and reads what is in them.
+
+```python
+from simple_phone import Body
+
+iam = Body(
+    "application/ISUP;version=itu-t92+;base=itu-t92+",
+    iam_bytes,
+    "signal;handling=optional",  # Content-Disposition; optional
+)
+call = await phone.dial("1002", bodies=[iam])
+await call.answer(183, bodies=[acm])
+await call.answer(bodies=[anm])
+await call.request("INFO", bodies=[sus])
+await call.hangup(bodies=[rel])  # or call.reject(486, bodies=[rel])
+```
+
+`dial()`, `call()`, `dial_all()`, `answer()`, `reject()`, `hangup()`, `call.request()` and `phone.request()` take `bodies=`, a list of `Body`.
+
+- A message that can have an SDP (the INVITE and the 1xx and 2xx answers) is `multipart/mixed`: your bodies, then the SDP. Each answer has only the bodies given to it. With 100rel (`prack`), the SDP goes in the first reliable answer only.
+- In a rejection, a BYE, an INFO or a request outside a call, one body goes alone, its disposition as a header of the message; two or more are `multipart/mixed`.
+- `content_type` is always yours: a `type/subtype` with its parameters. `data` is `bytes`, not empty. A value that does not fit raises `ValueError` or `TypeError` before anything is sent.
+- In `request()`, give `bodies`, or `body` and `content_type`, not both.
+- The bodies of a message take at most 1000 bytes, or `ValueError`. Each body counts its `data`, `content_type` and `disposition`, in bytes, plus 128 for its boundary and headers. PJSIP prints no message over 4000 bytes, and the rest is for the headers and the SDP.
+- Hanging up a call that still rings on the other side sends the bodies in the CANCEL, and only once the other side has answered with a 1xx.
+
+What arrives is in [the trace](#evidence), as `message.bodies`.
+
+An INFO in a call is answered 200 and comes as `Call.Info`, with its `bodies` (the parts of a multipart; empty without a body). DTMF (`application/dtmf-relay`), media control and trickle ICE are PJSUA's: it answers them, and DTMF comes as `Call.Dtmf`.
+
+```python
+@phone.on(Call.Info)
+def info(event):
+    for body in event.bodies:
+        print(body.content_type, body.data)
+```
+
+With `accept_bodies` set, an incoming INVITE with a part that the application must understand and does not gets `415 Unsupported Media Type`, with an `Accept` header of `application/sdp`, `multipart/mixed` and the accepted types. There is no `Phone.Incoming`, only the end of the call, as with a call over the limit. A part must be understood unless its `Content-Disposition` says `handling=optional` (RFC 3204). Types compare without case and parameters; a nested multipart counts as understood. It does not look at a re-INVITE, nor at an INVITE with `Replaces`. `()` means only the SDP, and `None`, the default, refuses nothing. This is about parts next to an SDP: an INVITE whose only body is not SDP gets 415 from PJSIP itself, whatever `accept_bodies` says.
 
 ## Events
 
@@ -209,6 +251,7 @@ event = await call.wait_for(Call.Sip, lambda e: e.message.code == 183, timeout=1
 | `Call.TransferStatus`, `Call.TransferRequest` | `code`, `reason`, `final`, `success`; `target`, `accepted` |
 | `Call.Redirected`, `Call.Reinvite` | `target`, `followed`; `has_offer` |
 | `Call.Message`, `Call.Text` | `body`; `text` |
+| `Call.Info` | `bodies`: a list of `Body`, empty when the INFO had none |
 
 | Phone event | Fields |
 |---|---|

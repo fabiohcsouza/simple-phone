@@ -371,6 +371,28 @@ class SignallingTest(unittest.IsolatedAsyncioTestCase):
         await until(lambda: call.state == "CONFIRMED")
         await self.hang_up(call)
 
+    async def test_no_ringing_until_the_application_sends_it(self):
+        """auto_ringing off: the 180 is the application's, with its body, and
+        the call then takes its answer."""
+        await self.phone.configure(auto_ringing=False)
+        incoming = []
+        self.phone.on(AsyncPhone.Incoming)(lambda e: incoming.append(e.call))
+        acm, anm = isup(b"acm"), isup(b"anm")
+        self.peer.send(self.peer.invite("1001"), ("127.0.0.1", 5090), self.peer.sdp)
+        await until(lambda: incoming)
+        call = incoming[0]
+        self.assertFalse([m for m in call.trace if m.code == 180])  # none of PJSIP's
+        await call.answer(180, bodies=[acm])
+        ringing, _ = await self.peer.message("SIP/2.0 180")
+        self.assertEqual(ringing.bodies, [acm])
+        self.assertEqual(call.state, "EARLY")
+        await call.answer(bodies=[anm])
+        ok, _ = await self.peer.message("SIP/2.0 200")
+        self.assert_bodies(ok, anm)
+        await self.finish(self.peer.invite("1001"), ok)
+        await until(lambda: call.state == "CONFIRMED")
+        await self.hang_up(call)
+
     async def test_a_rejection_carries_its_body_alone(self):
         call, _ = await self.ringing()
         await call.answer(183, bodies=[isup(b"acm")])
@@ -596,14 +618,15 @@ class SignallingTest(unittest.IsolatedAsyncioTestCase):
                 replace(local("1001", "a", 46000), accept_bodies=bad)
         replace(local("1001", "a", 46000), accept_bodies=["application/ISUP"])
 
-    async def test_a_body_without_sdp_is_refused_by_pjsip(self):
-        # PJSIP_INV_ACCEPT_UNKNOWN_BODY is 0: accept_bodies has no say here
+    async def test_a_body_without_sdp_follows_accept_bodies(self):
         accept = ("application/ISUP",)
-        incoming, _ = await self.offer_bodies(accept, alone="application/ISUP")
+        incoming, _ = await self.offer_bodies(accept, alone="application/QSIG")
         status, _ = await self.peer.receive("SIP/2.0 4")
         self.assertEqual(status[0], "SIP/2.0 415 Unsupported Media Type")
-        self.assertIn("Accept: application/sdp", status)
         self.assertFalse(incoming)
+        incoming, _ = await self.offer_bodies(accept, alone="application/ISUP")
+        await self.peer.receive("SIP/2.0 180")
+        await until(lambda: incoming)
 
     async def test_bodies_over_the_limit_are_refused(self):
         call, _ = await self.ringing()

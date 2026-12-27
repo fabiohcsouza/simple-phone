@@ -969,9 +969,10 @@ class Endpoint:
                 remote_uri=info.remoteUri,
                 **call.identity(info.callIdString),
             )
-            params = pj.CallOpParam()
-            params.statusCode = 180
-            call.answer(params)
+            if call.config.auto_ringing:
+                params = pj.CallOpParam()
+                params.statusCode = 180
+                call.answer(params)
 
     def finish(self, call):
         """A call is over: report it and let go of it.
@@ -988,6 +989,10 @@ class Endpoint:
         report = call.report()
         call.release_media()
         identity = call.identity()
+        # Both legs of a call share the Call-ID: only the one that gave the
+        # bodies clears them, and it sends its answers before it ends.
+        if call.replied and identity["call_id"]:
+            pj.clearReplyBodies(identity["call_id"])
         del self.calls[call.ref]
         self.emit(C.Ended, report=Report.parse(report), **identity)
 

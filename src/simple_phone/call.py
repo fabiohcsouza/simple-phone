@@ -219,6 +219,14 @@ class Call(CallEvents):
         """
         await self._do(Native.reject, code, bodies)
 
+    async def reply_bodies(self, bodies) -> None:
+        """`Body`s for the responses the library sends on its own in this
+        call, whenever they come: the 200 to a BYE it receives (the RLC of
+        SIP-I), the 200 to a CANCEL, and the 487 that ends its INVITE. They
+        last until the call ends; an empty list takes them away.
+        """
+        await self._do(Native.set_reply_bodies, bodies)
+
     async def hangup(self, timeout=10, *, bodies=()) -> Report:
         """Hang up (or decline) and wait for the final report."""
         if self.report is None:

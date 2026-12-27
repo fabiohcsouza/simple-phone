@@ -631,15 +631,20 @@ PyObject *addBody(pj::SipTxOption &option, const std::string &type, PyObject *da
 // pjsip_inv_answer() makes each answer from the last one, body included, and
 // PJSUA wraps that body in a new multipart with the parts of the new answer.
 // Once a response to an INVITE is printed (retransmissions send that buffer),
-// leave in the message only the SDP PJSUA added last, if any: the one body not
-// made of text.
+// leave in the message only the SDP: in a multipart the last part, if any; a
+// single body is one the application gave, so it goes. Without this, a 180 with
+// a body would be sent again inside the 200.
 static void simple_phone_keep_sdp(pjsip_msg *msg)
 {
     const pjsip_cseq_hdr *cseq = PJSIP_MSG_CSEQ_HDR(msg);
     pjsip_msg_body *body = msg->body;
-    if (!cseq || cseq->method.id != PJSIP_INVITE_METHOD || !body ||
-        pj_stricmp2(&body->content_type.type, "multipart"))
+    if (!cseq || cseq->method.id != PJSIP_INVITE_METHOD || !body)
         return;
+    if (pj_stricmp2(&body->content_type.type, "multipart") != 0) {
+        if (body->print_body == &pjsip_print_text_body)
+            msg->body = NULL;
+        return;
+    }
     pjsip_multipart_part *part = pjsip_multipart_get_first_part(body), *next;
     if (!part)
         return;
@@ -647,6 +652,103 @@ static void simple_phone_keep_sdp(pjsip_msg *msg)
         part = next;
     msg->body = part->body->print_body != &pjsip_print_text_body ? part->body : NULL;
 }
+%}
+
+%{
+#include <map>
+#include <vector>
+
+// Bodies the application gave (setReplyBodies) for the responses PJSIP sends
+// by itself: the 200 to a BYE or a CANCEL, and the 487 to an INVITE, keyed by
+// Call-ID. The hook below copies them into the pool of each message; the map
+// is written from the engine thread and read under its lock.
+struct ReplyBody {
+    std::string type, data, disposition;
+};
+static std::mutex reply_lock;
+static std::map<std::string, std::vector<ReplyBody>> reply_bodies;
+
+static pjsip_msg_body *simple_phone_reply_body(pj_pool_t *pool,
+                                               const ReplyBody &given)
+{
+    const size_t slash = given.type.find('/');  // the parameters go with the subtype
+    const std::string type = slash == std::string::npos ? given.type
+                                                        : given.type.substr(0, slash);
+    const std::string subtype = slash == std::string::npos ? ""
+                                                           : given.type.substr(slash + 1);
+    pj_str_t top = {(char *)type.data(), (pj_ssize_t)type.size()};
+    pj_str_t sub = {(char *)subtype.data(), (pj_ssize_t)subtype.size()};
+    pj_str_t data = {(char *)given.data.data(), (pj_ssize_t)given.data.size()};
+    return pjsip_msg_body_create(pool, &top, &sub, &data);
+}
+
+static pj_bool_t simple_phone_is_reply(const pjsip_msg *msg)
+{
+    const pjsip_cseq_hdr *cseq = PJSIP_MSG_CSEQ_HDR(msg);
+    const int code = msg->type == PJSIP_RESPONSE_MSG ? msg->line.status.code : 0;
+    if (!cseq || msg->body)  // never over a body that is already there
+        return PJ_FALSE;
+    if (cseq->method.id == PJSIP_BYE_METHOD || cseq->method.id == PJSIP_CANCEL_METHOD)
+        return code == 200;
+    return cseq->method.id == PJSIP_INVITE_METHOD && code == 487;
+}
+
+// Before the message is printed (mod-msg-print, priority 8): this module runs
+// first. One body goes alone; two or more are multipart/mixed, as in addBody.
+static pj_status_t simple_phone_add_reply(pjsip_tx_data *tdata)
+{
+    pjsip_msg *msg = tdata->msg;
+    const pjsip_cid_hdr *cid = PJSIP_MSG_CID_HDR(msg);
+    std::vector<ReplyBody> given;
+    if (!cid || !simple_phone_is_reply(msg))
+        return PJ_SUCCESS;
+    {
+        std::lock_guard<std::mutex> guard(reply_lock);
+        const auto found = reply_bodies.find(std::string(cid->id.ptr, cid->id.slen));
+        if (found == reply_bodies.end())
+            return PJ_SUCCESS;
+        given = found->second;
+    }
+    pjsip_media_type whole;
+    pj_bzero(&whole, sizeof(whole));
+    whole.type = pj_str((char *)"multipart");
+    whole.subtype = pj_str((char *)"mixed");
+    pj_list_init(&whole.param);
+    pjsip_msg_body *parts = given.size() > 1 ? pjsip_multipart_create(tdata->pool, &whole, NULL) : NULL;
+    pj_str_t name = pj_str((char *)"Content-Disposition");
+    for (const ReplyBody &part : given) {
+        pjsip_msg_body *body = simple_phone_reply_body(tdata->pool, part);
+        if (!body)
+            return PJ_ENOMEM;
+        pjsip_hdr *owner = (pjsip_hdr *)&msg->hdr;
+        if (parts) {
+            pjsip_multipart_part *piece = pjsip_multipart_create_part(tdata->pool);
+            piece->body = body;
+            pjsip_multipart_add_part(tdata->pool, parts, piece);
+            owner = &piece->hdr;
+        } else {
+            msg->body = body;
+        }
+        if (!part.disposition.empty()) {
+            pj_str_t value = {(char *)part.disposition.data(),
+                              (pj_ssize_t)part.disposition.size()};
+            pjsip_generic_string_hdr *header =
+                pjsip_generic_string_hdr_create(tdata->pool, &name, &value);
+            if (!header)
+                return PJ_ENOMEM;
+            pj_list_push_back(owner, header);
+        }
+    }
+    if (parts)
+        msg->body = parts;
+    return PJ_SUCCESS;
+}
+
+static pjsip_module reply_capture = {
+    NULL, NULL, { (char *)"mod-simple-phone-reply", 22 }, -1,
+    PJSIP_MOD_PRIORITY_TRANSPORT_LAYER + 1, NULL, NULL, NULL, NULL,
+    NULL, NULL, NULL, &simple_phone_add_reply, NULL
+};
 %}
 
 %{
@@ -711,8 +813,65 @@ int captureSip(PyObject *listener)
     Py_XDECREF(sip_listener);
     sip_listener = listener == Py_None ? NULL : listener;
     Py_XINCREF(sip_listener);
-    if (sip_listener && sip_capture.id < 0)
-        return pjsip_endpt_register_module(pjsua_get_pjsip_endpt(), &sip_capture);
+    if (sip_listener && sip_capture.id < 0) {
+        pjsip_endpoint *endpt = pjsua_get_pjsip_endpt();
+        int status = pjsip_endpt_register_module(endpt, &sip_capture);
+        if (status == PJ_SUCCESS)
+            status = pjsip_endpt_register_module(endpt, &reply_capture);
+        return status;
+    }
     return PJ_SUCCESS;
+}
+%}
+
+// setReplyBodies(call_id, bodies) keeps, for the call with that Call-ID, the
+// bodies of the responses PJSIP sends by itself; each is (content_type, bytes,
+// disposition). An empty list takes them away. clearReplyBodies(call_id) does
+// the same at the end of the call.
+%nothread setReplyBodies;
+%inline %{
+PyObject *setReplyBodies(const std::string &call_id, PyObject *bodies)
+{
+    PyObject *items = PySequence_Fast(bodies, "bodies must be a list");
+    if (!items)
+        return NULL;
+    std::vector<ReplyBody> kept;
+    for (Py_ssize_t i = 0; i < PySequence_Size(items); ++i) {
+        const char *type, *disposition = "";
+        char *data;
+        PyObject *bytes, *header = NULL;
+        Py_ssize_t size;
+        ReplyBody body;
+        // like addBody: bytes may hold a NUL, and the disposition is optional
+        if (!PyArg_ParseTuple(PySequence_Fast_GET_ITEM(items, i), "sO|O",
+                              &type, &bytes, &header) ||
+            PyBytes_AsStringAndSize(bytes, &data, &size)) {
+            Py_DECREF(items);
+            return NULL;
+        }
+        if (header && !(disposition = PyUnicode_AsUTF8(header))) {
+            Py_DECREF(items);
+            return NULL;
+        }
+        body.type = type;
+        body.data.assign(data, (size_t)size);
+        body.disposition = disposition;
+        kept.push_back(body);
+    }
+    {
+        std::lock_guard<std::mutex> guard(reply_lock);
+        if (kept.empty())
+            reply_bodies.erase(call_id);
+        else
+            reply_bodies[call_id] = kept;
+    }
+    Py_DECREF(items);
+    Py_RETURN_NONE;
+}
+
+void clearReplyBodies(const std::string &call_id)
+{
+    std::lock_guard<std::mutex> guard(reply_lock);
+    reply_bodies.erase(call_id);
 }
 %}

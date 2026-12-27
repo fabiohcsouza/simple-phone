@@ -29,6 +29,7 @@ import simple_phone
 from simple_phone import (
     AsyncPhone,
     AuthFailed,
+    Body,
     Call,
     CallEnded,
     CallEvent,
@@ -77,6 +78,15 @@ async def until(condition, timeout=5):
     async with asyncio.timeout(timeout):
         while not condition():
             await asyncio.sleep(0.02)
+
+
+def isup(name):
+    """An ISUP body (SIP-I, RFC 3204) with bytes a text holds no meaning for."""
+    return Body(
+        "application/ISUP;version=itu-t92+",
+        name + b"\x01\x00\xff\r\n--\x00",
+        "signal;handling=optional",
+    )
 
 
 class SlowPeer:
@@ -490,6 +500,85 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
             await call.answered(timeout=5)
         self.assertEqual(failure.exception.code, 486)
         self.assertFalse((await call.ended(timeout=5)).answered)
+
+    async def test_the_application_sends_the_ringing_with_its_body(self):
+        """auto_ringing off: the 180 is the one the application answers with."""
+        await self.other.configure(auto_ringing=False)
+        acm = isup(b"acm")
+        given = []
+
+        @self.other.on(AsyncPhone.Incoming)
+        async def ring(event):
+            await event.call.answer(180, bodies=[acm])
+            given.append(event.call)
+
+        call = await self.phone.dial(self.other.uri)
+        await until(lambda: any(m.code == 180 for m in call.history))
+        ringing = next(m for m in call.history if m.code == 180)  # a 487 may follow
+        self.assertEqual(ringing.bodies, [acm])
+        self.assertEqual(
+            ringing.headers["content-type"].split(";")[0], "multipart/mixed"
+        )
+        # the calling side keeps a call whose 180 has no SDP
+        await given[0].answer()
+        await call.answered(timeout=5)
+        await call.hangup()
+
+    async def test_a_cancelled_call_answers_with_the_bodies_given(self):
+        rel, end = isup(b"rel"), Body("text/plain", b"end")
+        given = []
+
+        @self.other.on(AsyncPhone.Incoming)
+        async def bodies(event):
+            await event.call.reply_bodies([rel, end])
+            given.append(event.call)
+
+        call = await self.phone.dial(self.other.uri)
+        await until(lambda: given)
+        with self.assertRaises(TypeError):
+            await call.reply_bodies([b"not a Body"])
+        await call.hangup()
+        await given[0].ended(timeout=5)  # its answers to the CANCEL are in its trace
+        answers = [
+            m for m in given[0].trace if m.code in (200, 487) and m.direction == "TX"
+        ]
+        self.assertEqual(
+            [(m.code, m.cseq_method, m.bodies) for m in answers],
+            [(200, "CANCEL", [rel, end]), (487, "INVITE", [rel, end])],
+        )
+        for answer in answers:
+            self.assertEqual(
+                answer.headers["content-type"].split(";")[0], "multipart/mixed"
+            )
+
+    async def test_a_bye_is_answered_with_the_bodies_given(self):
+        rel = isup(b"rel")
+        incoming = []
+
+        @self.other.on(AsyncPhone.Incoming)
+        async def answer(event):
+            await event.call.answer(media="echo")
+            incoming.append(event.call)
+
+        for with_bodies in (True, False):
+            call = await self.phone.dial(self.other.uri)
+            await call.answered(timeout=5)
+            far = incoming[-1]
+            if with_bodies:
+                await far.reply_bodies([rel])  # any time during the call
+            await call.hangup()
+            await far.ended(timeout=5)  # the caller ends before its BYE is answered
+            answered = next(
+                m for m in far.trace if m.code == 200 and m.cseq_method == "BYE"
+            )
+            self.assertEqual(answered.bodies, [rel] if with_bodies else [])
+            if with_bodies:
+                self.assertEqual(answered.headers["content-type"], rel.content_type)
+                self.assertEqual(
+                    answered.headers["content-disposition"], rel.disposition
+                )
+                with self.assertRaises(CallEnded):
+                    await far.reply_bodies([rel])
 
     async def test_call_scope_raises_when_not_answered(self):
         @self.other.on(AsyncPhone.Incoming)

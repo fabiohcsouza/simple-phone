@@ -42,6 +42,7 @@ As configurações mais usadas:
 | `srtp`, `ice`, `stun_servers`, `public_address` | Segurança da mídia e NAT | desligados |
 | `prack`, `session_timer` | 100rel e RFC 4028: `off`, `optional`, ... | `off` |
 | `accept_bodies` | Tipos de corpo que a aplicação entende além do SDP, p. ex. `("application/ISUP",)`; um INVITE recebido que exija outro leva 415 ([Corpos](#corpos)) | `None`: nenhum é recusado |
+| `auto_ringing` | Responder um INVITE recebido com `180 Ringing` na hora. `False`: a aplicação o manda com `call.answer(180, ...)`, que pode levar corpos ([Corpos](#corpos)) | `True` |
 | `text`, `mwi` | Oferece texto em tempo real; assina o estado da caixa postal | `False` |
 | `publish` | Envia ao servidor, com PUBLISH (RFC 3903), o que `set_presence()` diz, depois que a conta registra, e de novo quando ela volta a registrar. Vai para onde vão as chamadas. Sem ele, só vê quem assina direto nesta conta | `False` |
 | `follow_redirects`, `accept_transfers` | Segue um 3xx; aceita um REFER | `False`, `True` |
@@ -87,7 +88,7 @@ Alterar `phone.settings` na mão não muda nada. Cada configuração é lida em 
 | | `record`, `record_mix` | `await call.record(path, mix=...)` |
 | | `capture_device`, `playback_device` | `await phone.configure(playback_device=...)`: na hora, para todas as contas |
 | | `amd_initial_silence_ms`, `amd_greeting_ms`, `amd_after_greeting_silence_ms`, `amd_total_ms`, `amd_voice_rms`, `amd_max_words` | `await call.amd(amd_greeting_ms=...)`, para as decisões que ainda faltam |
-| A partir da próxima chamada | As de cima, mais `codec`, `amd`, `text`, `follow_redirects`, `accept_transfers`, `capture_rtp`, `accept_bodies` | `await phone.configure(media="echo", ...)`, para aquela conta. Uma chamada tocando também aceita `media`, `wav`, `speaker`, `record` e `record_mix` em `call.answer(...)` |
+| A partir da próxima chamada | As de cima, mais `codec`, `amd`, `text`, `follow_redirects`, `accept_transfers`, `capture_rtp`, `accept_bodies`, `auto_ringing` | `await phone.configure(media="echo", ...)`, para aquela conta. Uma chamada tocando também aceita `media`, `wav`, `speaker`, `record` e `record_mix` em `call.answer(...)` |
 | Quando a conta abre | `server`, `user`, `port`, `auth_user`, `domain`, `proxy`, `account_id`, `display_name`, `register`, `auto_register`, `register_expires`, `register_retry`, `register_headers`, `transport`, `bind_address`, `public_address`, `tls_ca_file`, `tls_verify`, `tls_cert_file`, `tls_key_file`, `local_port`, `rtp_port`, `rtp_range`, `keepalive`, `contact_rewrite`, `via_rewrite`, `sdp_nat_rewrite`, `ice`, `turn_server`, `turn_user`, `turn_password`, `srtp`, `rtcp_mux`, `rtcp_xr`, `prack`, `session_timer`, `session_expires`, `hold_type`, `mwi`, `publish` | `await account.close()` e depois `await phone.account(...)` com os valores novos. As chamadas dela terminam; as outras contas continuam. A conta do próprio telefone pede que ele seja aberto de novo, a não ser que tenha aberto sem conta. `register()` e `unregister()` funcionam a qualquer momento |
 | Quando o telefone abre | `stun_servers`, `qos`, `ec_tail`, `ptime`, `vad`, `jb_init_ms`, `jb_max_ms`, `rx_drop_pct`, `tx_drop_pct`, `sip_t1_ms`, `sip_t2_ms`, `sip_t4_ms`, `sip_timeout_ms`, `compact_headers`, `user_agent`, `log_level`, `stats_interval`, `max_calls` | Saia do bloco `async with` e abra o telefone de novo: todas as chamadas e contas terminam. Elas pertencem ao processo, então todas as contas usam os valores do primeiro telefone, e uma conta que peça outro valor é recusada. `max_calls` é sempre o máximo que um processo aceita, qualquer que seja o valor passado: use `Limits(max_calls=...)` |
 
@@ -193,6 +194,7 @@ await call.answer(183, bodies=[acm])
 await call.answer(bodies=[anm])
 await call.request("INFO", bodies=[sus])
 await call.hangup(bodies=[rel])  # ou call.reject(486, bodies=[rel])
+await outro.reply_bodies([rlc])  # de quem vai receber o BYE
 ```
 
 `dial()`, `call()`, `dial_all()`, `answer()`, `reject()`, `hangup()`, `call.request()` e `phone.request()` aceitam `bodies=`, uma lista de `Body`.
@@ -203,6 +205,10 @@ await call.hangup(bodies=[rel])  # ou call.reject(486, bodies=[rel])
 - Em `request()`, passe `bodies`, ou `body` e `content_type`, não os dois.
 - Os corpos de uma mensagem somam no máximo 1000 bytes, senão `ValueError`. Cada corpo conta o `data`, o `content_type` e a `disposition`, em bytes, mais 128 da fronteira e dos cabeçalhos dele. O PJSIP não escreve mensagem com mais de 8000 bytes, e o resto é para os cabeçalhos e o SDP.
 - Desligar uma chamada que ainda toca do outro lado manda os corpos no CANCEL, e só depois que o outro lado respondeu com um 1xx.
+
+Com `auto_ringing=False`, um INVITE recebido não ganha `180 Ringing` da biblioteca: a aplicação o manda com `call.answer(180, bodies=[...])`, o ACM do SIP-I, e a chamada segue tocando até um `answer()` com 2xx. O limite de chamadas e o 415 de `accept_bodies` são respondidos como antes. Um `180` pode levar só o corpo, sem SDP.
+
+A biblioteca também responde três requisições por conta própria, sem um `bodies=` para dar: o `200` a um BYE que recebe, o `200` a um CANCEL e o `487` que encerra o INVITE dela. `call.reply_bodies(bodies)` dá a eles `Body`s, a qualquer momento da chamada, antes da resposta ou muito depois dela: eles vão em cada uma dessas respostas até a chamada acabar, e uma lista vazia os tira. Um corpo vai sozinho, dois ou mais são `multipart/mixed`, com o mesmo limite de tamanho; um valor que não cabe levanta a exceção antes de qualquer envio. É o RLC do SIP-I: o lado que vai receber o BYE chama `reply_bodies()`, e o outro lado lê o corpo no `200` ao BYE dele, no trace.
 
 O que chega está no [trace](#evidências), como `message.bodies`.
 
@@ -215,7 +221,7 @@ def info(event):
         print(body.content_type, body.data)
 ```
 
-Com `accept_bodies` definido, um INVITE recebido com uma parte que a aplicação precisa entender e não entende leva `415 Unsupported Media Type`, com um cabeçalho `Accept` com `application/sdp`, `multipart/mixed` e os tipos aceitos. Não há `Phone.Incoming`, só o fim da chamada, como numa chamada acima do limite. Uma parte precisa ser entendida, a não ser que o `Content-Disposition` dela diga `handling=optional` (RFC 3204). Os tipos são comparados sem maiúsculas e sem parâmetros; um multipart aninhado conta como entendido. Ele não olha um re-INVITE nem um INVITE com `Replaces`. `()` quer dizer só o SDP, e `None`, o padrão, não recusa nada. Isso vale para partes junto de um SDP: um INVITE cujo único corpo não é SDP leva 415 do próprio PJSIP, qualquer que seja o `accept_bodies`.
+Com `accept_bodies` definido, um INVITE recebido com uma parte que a aplicação precisa entender e não entende leva `415 Unsupported Media Type`, com um cabeçalho `Accept` com `application/sdp`, `multipart/mixed` e os tipos aceitos. Não há `Phone.Incoming`, só o fim da chamada, como numa chamada acima do limite. Uma parte precisa ser entendida, a não ser que o `Content-Disposition` dela diga `handling=optional` (RFC 3204). Os tipos são comparados sem maiúsculas e sem parâmetros; um multipart aninhado conta como entendido. Ele não olha um re-INVITE nem um INVITE com `Replaces`. `()` quer dizer só o SDP, e `None`, o padrão, não recusa nada. Vale também para um INVITE cujo único corpo não é SDP: ele toca, a não ser que o `accept_bodies` o recuse.
 
 ## Eventos
 

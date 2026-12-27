@@ -13,6 +13,9 @@
 /* A larger message is dropped, an answer or a BYE without a word. Each network
  * interface adds ICE candidates to the SDP, so the size depends on the machine. */
 #define PJSIP_MAX_PKT_LEN        8000   /* upstream default: 4000 */
+/* SIP-I: a 180 may carry only the ACM (ISUP), no SDP. Refusing it (the
+ * default) cancels our own call with 415. */
+#define PJSIP_INV_ACCEPT_UNKNOWN_BODY  1     /* upstream default: 0 */
 /* RTCP statistics read by Call reports (StreamStat.rtcp): */
 #define PJMEDIA_RTCP_STAT_HAS_IPDV        1  /* upstream default: 0 */
 #define PJMEDIA_RTCP_STAT_HAS_RAW_JITTER  1  /* upstream default: 0 */

@@ -157,9 +157,9 @@ MAX_BODIES_BYTES = 1000
 PART_BYTES = 128  # boundary and headers of a multipart part: PJSIP writes up to 106
 
 
-def add_bodies(option, bodies, alone):
-    """`Body`s into a SipTxOption. `alone`: the message never has an SDP, so a
-    single body goes without the multipart around it."""
+def checked_bodies(bodies):
+    """The `Body`s, validated: the limit on their size applies to every way
+    they are sent."""
     bodies = list(bodies)
     for body in bodies:
         if not isinstance(body, Body) or not isinstance(body.data, bytes):
@@ -178,6 +178,13 @@ def add_bodies(option, bodies, alone):
     )
     if size > MAX_BODIES_BYTES:
         raise ValueError(f"The bodies take {size} bytes of {MAX_BODIES_BYTES}")
+    return bodies
+
+
+def add_bodies(option, bodies, alone):
+    """`Body`s into a SipTxOption. `alone`: the message never has an SDP, so a
+    single body goes without the multipart around it."""
+    bodies = checked_bodies(bodies)
     alone = alone and len(bodies) == 1
     for body in bodies:
         pj.addBody(option, body.content_type, body.data, body.disposition, alone)
@@ -240,6 +247,7 @@ class Call(pj.Call):
         self.recording = None
         self.ending = None  # (ended_by, end_reason), once somebody ended it
         self.end_cause = None  # the Reason header of the BYE or CANCEL
+        self.replied = False  # set_reply_bodies() gave bodies for its answers
         self.tx = []  # links of the current source (echo, mic, wav)
         self.speaker = None  # link to the playback device, when listening
         self.streams_out = []  # StreamPorts connected to this call (say)
@@ -882,6 +890,18 @@ class Call(pj.Call):
         params = call_op()
         add_bodies(params.txOption, bodies, alone=True)
         self.hangup(params)
+
+    def set_reply_bodies(self, bodies):
+        """`Body`s for the responses PJSIP sends by itself in this call: the
+        200 to a BYE or a CANCEL it receives, and the 487 to its INVITE. They
+        stay until the call ends; none: from now on, no body."""
+        bodies = checked_bodies(bodies)  # a refused one leaves the call as it was
+        info = self.getInfo()  # the Call-ID; the dialog is the key
+        self.replied = True
+        pj.setReplyBodies(
+            info.callIdString,
+            [(b.content_type, b.data, b.disposition) for b in bodies],
+        )
 
     def configure(self, changes):
         """Media of an incoming call, before it is answered."""

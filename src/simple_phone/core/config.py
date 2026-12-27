@@ -34,6 +34,7 @@ NEXT_CALL = {
     "playback_device", "codec", "follow_redirects", "accept_transfers", "text", "amd",
     "amd_initial_silence_ms", "amd_greeting_ms", "amd_after_greeting_silence_ms",
     "amd_total_ms", "amd_voice_rms", "amd_max_words", "capture_rtp", "accept_bodies",
+    "auto_ringing",
 }  # fmt: skip
 # One sound card per process: configure() changes these for every account, at
 # once when the card is in use.
@@ -315,6 +316,10 @@ class Config:
     """Body types the application understands besides the SDP, such as
     ("application/ISUP",): an incoming INVITE that requires another one gets
     415. (): only the SDP. None: nothing is refused.
+    """
+    auto_ringing: bool = True
+    """Answer an incoming INVITE with 180 Ringing at once. False: the
+    application sends it, with `call.answer(180, bodies=[...])`.
     """
 
     def __post_init__(self):

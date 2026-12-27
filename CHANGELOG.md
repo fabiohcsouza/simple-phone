@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.44
+
+- `call.reply_bodies(bodies)`: `Body`s for the responses the library sends on its own, at any time during the call: the `200` to a BYE or a CANCEL it receives, and the `487` that ends its INVITE. One body goes alone, two or more are `multipart/mixed`, with the limit of `bodies=`. This is the RLC of SIP-I: the side that will receive the BYE gives the body, the other side reads it in the `200` to its BYE.
+- `auto_ringing` setting: `False` sends no `180 Ringing` for an incoming INVITE; the application answers with `call.answer(180, bodies=[...])`, the ACM of SIP-I, and the call goes on ringing.
+- A `1xx` answered with a body and no SDP keeps that body to itself: the answer that follows has only its own.
+- A call is no longer cancelled when the other side rings with a `180` that has a body and no SDP. An incoming INVITE whose only body is not SDP no longer gets `415` from PJSIP: it rings unless `accept_bodies` refuses it. A `200` to our INVITE with a body and no SDP, against RFC 3261, no longer ends the call: it stays up with no media.
+
 ## 0.1.43
 
 - On Linux with PipeWire and without RTKit, the kernel could kill the process (SIGKILL) while the machine was busy. PipeWire's ALSA plugin set the process's realtime limit (`RLIMIT_RTTIME`) to 0; opening the phone now sets `DISABLE_RTKIT=1` where RTKit is not installed. A value you set yourself stays.

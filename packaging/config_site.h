@@ -10,6 +10,9 @@
 #define PJSUA_MAX_RECORDERS      128    /* upstream default: 32  */
 #define PJSUA_MAX_BUDDIES        1024   /* upstream default: 256 */
 #define PJ_IOQUEUE_MAX_HANDLES   1024   /* each call opens RTP + RTCP sockets */
+/* A larger message is dropped, an answer or a BYE without a word. Each network
+ * interface adds ICE candidates to the SDP, so the size depends on the machine. */
+#define PJSIP_MAX_PKT_LEN        8000   /* upstream default: 4000 */
 /* RTCP statistics read by Call reports (StreamStat.rtcp): */
 #define PJMEDIA_RTCP_STAT_HAS_IPDV        1  /* upstream default: 0 */
 #define PJMEDIA_RTCP_STAT_HAS_RAW_JITTER  1  /* upstream default: 0 */

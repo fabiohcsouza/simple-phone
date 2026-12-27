@@ -201,7 +201,7 @@ await call.hangup(bodies=[rel])  # ou call.reject(486, bodies=[rel])
 - Numa recusa, num BYE, num INFO ou numa requisição fora de chamada, um corpo vai sozinho, com a disposition como cabeçalho da mensagem; dois ou mais são `multipart/mixed`.
 - O `content_type` é sempre seu: um `tipo/subtipo` com os parâmetros. `data` é `bytes`, não vazio. Um valor que não serve levanta `ValueError` ou `TypeError` antes de qualquer envio.
 - Em `request()`, passe `bodies`, ou `body` e `content_type`, não os dois.
-- Os corpos de uma mensagem somam no máximo 1000 bytes, senão `ValueError`. Cada corpo conta o `data`, o `content_type` e a `disposition`, em bytes, mais 128 da fronteira e dos cabeçalhos dele. O PJSIP não escreve mensagem com mais de 4000 bytes, e o resto é para os cabeçalhos e o SDP.
+- Os corpos de uma mensagem somam no máximo 1000 bytes, senão `ValueError`. Cada corpo conta o `data`, o `content_type` e a `disposition`, em bytes, mais 128 da fronteira e dos cabeçalhos dele. O PJSIP não escreve mensagem com mais de 8000 bytes, e o resto é para os cabeçalhos e o SDP.
 - Desligar uma chamada que ainda toca do outro lado manda os corpos no CANCEL, e só depois que o outro lado respondeu com um 1xx.
 
 O que chega está no [trace](#evidências), como `message.bodies`.

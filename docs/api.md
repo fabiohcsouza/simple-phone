@@ -201,7 +201,7 @@ await call.hangup(bodies=[rel])  # or call.reject(486, bodies=[rel])
 - In a rejection, a BYE, an INFO or a request outside a call, one body goes alone, its disposition as a header of the message; two or more are `multipart/mixed`.
 - `content_type` is always yours: a `type/subtype` with its parameters. `data` is `bytes`, not empty. A value that does not fit raises `ValueError` or `TypeError` before anything is sent.
 - In `request()`, give `bodies`, or `body` and `content_type`, not both.
-- The bodies of a message take at most 1000 bytes, or `ValueError`. Each body counts its `data`, `content_type` and `disposition`, in bytes, plus 128 for its boundary and headers. PJSIP prints no message over 4000 bytes, and the rest is for the headers and the SDP.
+- The bodies of a message take at most 1000 bytes, or `ValueError`. Each body counts its `data`, `content_type` and `disposition`, in bytes, plus 128 for its boundary and headers. PJSIP prints no message over 8000 bytes, and the rest is for the headers and the SDP.
 - Hanging up a call that still rings on the other side sends the bodies in the CANCEL, and only once the other side has answered with a 1xx.
 
 What arrives is in [the trace](#evidence), as `message.bodies`.

@@ -638,6 +638,17 @@ class SignallingTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(invite.has_sdp)
         self.peer.answer(request, "486 Busy Here")
 
+    async def test_a_message_over_4000_bytes_goes_out_whole(self):
+        """PJSIP's own limit is 4000: packaging/config_site.h raises it."""
+        most = Body("application/ISUP", b"x" * MOST)
+        long = {f"X-Long-{n}": "x" * 1000 for n in range(4)}
+        await self.phone.dial(self.peer.uri, headers=long, bodies=[most])
+        invite, request = await self.peer.message("INVITE")
+        self.assertEqual(invite.headers["x-long-3"], "x" * 1000)
+        self.assertEqual(invite.bodies[0].data, most.data)
+        self.assertTrue(invite.has_sdp)
+        self.peer.answer(request, "486 Busy Here")
+
     async def test_the_bodies_of_a_cancel(self):
         call = await self.phone.dial(self.peer.uri)
         invite = await self.peer.receive("INVITE")

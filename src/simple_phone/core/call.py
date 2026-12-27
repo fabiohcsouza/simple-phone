@@ -151,7 +151,7 @@ def add_headers(vector, lines):
 
 
 _CONTENT_TYPE = re.compile(r"[^\s/;]+/[^\s/;]+[ \t]*(;.*)?")
-# shortcut: PJSIP prints no message over 4000 bytes (PJSIP_MAX_PKT_LEN) and says
+# shortcut: PJSIP prints no message over 8000 bytes (PJSIP_MAX_PKT_LEN) and says
 # nothing, the rest is for headers and SDP. Raise both when a body needs more.
 MAX_BODIES_BYTES = 1000
 PART_BYTES = 128  # boundary and headers of a multipart part: PJSIP writes up to 106

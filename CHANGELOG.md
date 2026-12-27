@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.43
+
+- On Linux with PipeWire and without RTKit, the kernel could kill the process (SIGKILL) while the machine was busy. PipeWire's ALSA plugin set the process's realtime limit (`RLIMIT_RTTIME`) to 0; opening the phone now sets `DISABLE_RTKIT=1` where RTKit is not installed. A value you set yourself stays.
+- Every public name has a docstring, and `docs/api.md` lists the event fields it left out.
+
 ## 0.1.42
 
 - The first version on PyPI after 0.1.39: it brings the changes of 0.1.40 and 0.1.41, below.

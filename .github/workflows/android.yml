@@ -1,6 +1,6 @@
 name: android
 
-# The Android wheels (docs/rfc/0002-mobile-wheels.md), apart from release.yml:
+# The Android wheels (docs/rfc/0002-mobile-wheels.md), apart from publish.yml:
 # they are artifacts of this workflow, do not go to PyPI and do not hold a release.
 # x86_64 is tested on the emulator; arm64_v8a is only built.
 on:

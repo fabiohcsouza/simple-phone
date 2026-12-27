@@ -97,13 +97,13 @@ To spend Actions minutes only on runs that pass:
 
 ## Releases
 
-`.github/workflows/release.yml` builds and tests the wheels on every push to `main` and every pull request (text-only changes skipped, a newer push cancels the run), and on a `v*` tag also publishes them:
+`.github/workflows/publish.yml` builds and tests the wheels on every push to `main` and every pull request (text-only changes skipped, a newer push cancels the run), and on a `v*` tag also publishes them:
 
 1. On a tag, the tag must equal `v` + the version in `pyproject.toml`.
 2. cibuildwheel builds `manylinux_2_28`, Windows x64 and macOS (arm64 and x86_64) wheels, then runs the unit and native tests against each one.
 3. On a tag only, the wheels are published to PyPI with trusted publishing, so no token is stored.
 
-One-time setup on PyPI: add a trusted publisher (Account → Publishing) with this repository, the workflow `release.yml` and the environment `pypi`. On GitHub, create the environment `pypi`.
+One-time setup on PyPI: add a trusted publisher (Account → Publishing) with this repository, the workflow `publish.yml` and the environment `pypi`. On GitHub, create the environment `pypi`.
 
 To release:
 

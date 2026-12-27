@@ -33,7 +33,7 @@ bash scripts/docs.sh serve -a 127.0.0.1:8765  # another port
 bash scripts/docs.sh build                    # write build/site, failing on any warning
 ```
 
-It needs uv only: the tools (the `docs` group, Python 3.12 or newer) go to `build/docs-venv`, without installing the project, so PJSIP is not built. The look is the theme [zensical-folio](https://github.com/fabiohcsouza/zensical-folio), pinned by tag in that group. `build` asks GitHub for the last release and the stars shown in the header; without network it only warns.
+It needs uv only: the tools (the `docs` group, Python 3.12 or newer) go to `build/docs-venv`, without installing the project, so PJSIP is not built. The look is the theme [zensical-folio](https://github.com/fabiohcsouza/zensical-folio), pinned by version in that group, from PyPI. `build` asks GitHub for the last release and the stars shown in the header; without network it only warns.
 
 `.github/workflows/docs.yml` publishes it to GitHub Pages on each push to `main` and once a week. After a release, run it by hand to show the new version: `gh workflow run docs.yml`.
 

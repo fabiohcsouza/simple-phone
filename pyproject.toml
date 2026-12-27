@@ -56,7 +56,7 @@ dev = [
 docs = [
     "mkdocstrings-python>=2.0.12; python_version >= '3.12'",
     "ruff>=0.17.5; python_version >= '3.12'",  # breaks the long signatures of the reference
-    "zensical-folio @ git+https://github.com/fabiohcsouza/zensical-folio@v0.0.1 ; python_version >= '3.12'",
+    "zensical-folio==0.0.2; python_version >= '3.12'",
 ]
 
 [tool.uv]

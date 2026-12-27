@@ -1913,6 +1913,42 @@ class EvidenceTest(unittest.IsolatedAsyncioTestCase):
         _, sizes = await self.carried(ice=True)
         self.assertEqual(sizes, {12 + 160})
 
+    async def test_a_stream_that_sent_nothing_saves_its_sequence(self):
+        # The next stream of the call starts at what this one saves. At 0, SRTP
+        # refuses its packets once a higher number went out, and the other end
+        # hears nothing (packaging/pjsip_rtp_seq.patch).
+        seen = []
+        created = Native.onStreamCreated
+
+        def read(core, index):
+            stat = core.getStreamStat(index)  # owns what rtcp points into
+            rtcp = stat.rtcp
+            saved = rtcp.rtpTxLastSeq, rtcp.rtpTxLastTs
+            seen.append((core.getStreamInfo(index).type, rtcp.txStat.pkt, saved))
+
+        def stream(core, prm):  # PJSUA calls it for audio only
+            read(core, prm.streamIdx)
+            created(core, prm)
+
+        await self.phone.close()
+        # With ICE a text stream sends no keep-alive: it has sent nothing yet.
+        options = {"ice": True, "text": True}
+        settings = replace(local("1001", "a", 46000), **options)
+        with mock.patch.object(Native, "onStreamCreated", stream):
+            async with AsyncPhone(settings) as phone:
+                other = await phone.account(user="1002", **options)
+
+                @other.on(AsyncPhone.Incoming)
+                async def answer(event):
+                    await event.call.answer()
+
+                async with phone.call(other.uri) as call:
+                    await call._do(read, 1)
+        self.assertEqual(len({kind for kind, _, _ in seen}), 2, seen)  # audio, text
+        for _, sent, saved in seen:
+            self.assertEqual(sent, 0, seen)
+            self.assertNotEqual(saved, (0, 0), seen)
+
     async def test_the_rtp_capture_with_rtcp_on_the_same_port(self):
         call, sizes = await self.carried(rtcp_mux=True)
         self.assertEqual(sizes, {12 + 160})

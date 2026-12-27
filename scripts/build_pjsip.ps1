@@ -13,6 +13,19 @@ if (-not (Test-Path $Src)) {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 Copy-Item (Join-Path $Root "packaging\config_site.h") (Join-Path $Src "pjlib\include\pj\config_site.h")
+# Like build_pjsip.sh, which says why. Either side may have CRLF line ends.
+$Patch = Join-Path $Root "packaging\pjsip_rtp_seq.patch"
+$env:GIT_CEILING_DIRECTORIES = Split-Path -Parent (Resolve-Path $Src).Path
+git -C $Src apply --ignore-whitespace --reverse --check $Patch 2>$null
+if ($LASTEXITCODE) {
+    git -C $Src apply --ignore-whitespace $Patch
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
+foreach ($File in "stream.c", "txt_stream.c") {
+    if (-not (Select-String -Quiet -SimpleMatch "simple-phone:" (Join-Path $Src "pjmedia\src\pjmedia\$File"))) {
+        Write-Error "$Patch is not in $File of $Src"
+    }
+}
 
 $VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
 $MsBuild = & $VsWhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1

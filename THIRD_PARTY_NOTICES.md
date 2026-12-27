@@ -6,6 +6,8 @@ simple-phone itself is licensed under GPL-2.0-or-later (see `LICENSE`), because 
 
 The G.722.1 codec is not in the wheels: PJSIP leaves it off (`PJMEDIA_HAS_G7221_CODEC 0`), because whoever uses or distributes it needs an agreement of their own with Poly (formerly Polycom).
 
+PJSIP is modified: since 2026-12-26 the build applies `packaging/pjsip_rtp_seq.patch` to `pjmedia/src/pjmedia/stream.c` and `txt_stream.c`, and `packaging/pjsua2_extra.i` adds functions to the PJSUA2 binding. Both files are in the simple-phone source.
+
 The full text of each license is in the PJSIP 2.18 source tree, at the path given: <https://github.com/pjsip/pjproject/tree/2.18>.
 
 | Component | Used for | License | Copyright | License text in the PJSIP tree |

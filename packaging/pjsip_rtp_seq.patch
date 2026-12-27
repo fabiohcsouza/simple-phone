@@ -1,0 +1,42 @@
+--- a/pjmedia/src/pjmedia/stream.c
++++ b/pjmedia/src/pjmedia/stream.c
+@@ -2352,10 +2352,14 @@
+ 
+         pjmedia_rtcp_init2(&c_strm->rtcp, &rtcp_setting);
+ 
+-        if (info->rtp_seq_ts_set) {
+-            c_strm->rtcp.stat.rtp_tx_last_seq = info->rtp_seq;
+-            c_strm->rtcp.stat.rtp_tx_last_ts = info->rtp_ts;
+-        }
++        /* simple-phone: also before the first packet. The next stream of
++         * this call starts here, and SRTP refuses a sequence number that
++         * goes back.
++         */
++        c_strm->rtcp.stat.rtp_tx_last_seq =
++            pj_ntohs(c_strm->enc->rtp.out_hdr.seq);
++        c_strm->rtcp.stat.rtp_tx_last_ts =
++            pj_ntohl(c_strm->enc->rtp.out_hdr.ts);
+ 
+         /* Subscribe to RTCP events */
+         pjmedia_event_subscribe(NULL, &stream_event_cb, stream,
+--- a/pjmedia/src/pjmedia/txt_stream.c
++++ b/pjmedia/src/pjmedia/txt_stream.c
+@@ -418,10 +418,14 @@
+ 
+         pjmedia_rtcp_init2(&c_strm->rtcp, &rtcp_setting);
+ 
+-        if (info->rtp_seq_ts_set) {
+-            c_strm->rtcp.stat.rtp_tx_last_seq = info->rtp_seq;
+-            c_strm->rtcp.stat.rtp_tx_last_ts = info->rtp_ts;
+-        }
++        /* simple-phone: also before the first packet. The next stream of
++         * this call starts here, and SRTP refuses a sequence number that
++         * goes back.
++         */
++        c_strm->rtcp.stat.rtp_tx_last_seq =
++            pj_ntohs(c_strm->enc->rtp.out_hdr.seq);
++        c_strm->rtcp.stat.rtp_tx_last_ts =
++            pj_ntohl(c_strm->enc->rtp.out_hdr.ts);
+ 
+         /* Subscribe to RTCP events */
+         // Currently not needed, perhaps for future use.

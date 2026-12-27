@@ -46,6 +46,9 @@ check_outputs() {
     cmp -s "$ROOT/packaging/config_site.h" "$PREFIX/include/pj/config_site.h" || {
         echo "Native limits differ from packaging/config_site.h" >&2; return 1;
     }
+    cmp -s "$ROOT/packaging/pjsip_rtp_seq.patch" "$PREFIX/pjsip_rtp_seq.patch" || {
+        echo "PJSIP was built without this packaging/pjsip_rtp_seq.patch" >&2; return 1;
+    }
     local compiled_tls=0
     if grep -Eq '^#define PJ_HAS_SSL_SOCK[[:space:]]+1' "$PREFIX/include/pj/compat/os_auto.h"; then
         compiled_tls=1
@@ -58,7 +61,8 @@ check_outputs() {
         echo "Native OpenSSL differs from OPENSSL_VERSION=$OPENSSL_VERSION" >&2; return 1;
     }
     compgen -G "$PREFIX/lib/libpjsua2*.a" >/dev/null || return 1
-    grep -q "def captureSip" "$OUT/pjsua2.py" || {
+    grep -q "def captureSip" "$OUT/pjsua2.py" && grep -q "def addBody" "$OUT/pjsua2.py" &&
+        grep -q "def answerInfo" "$OUT/pjsua2.py" || {
         echo "Native wrapper predates packaging/pjsua2_extra.i" >&2; return 1;
     }
 }
@@ -156,6 +160,16 @@ if [[ -f "$SRC/build.mak" ]]; then
     make -C "$SRC" distclean
 fi
 cp "$ROOT/packaging/config_site.h" "$SRC/pjlib/include/pj/config_site.h"
+# Without it an SRTP call can go mute after a re-INVITE. A kept checkout has it
+# already. The ceiling: in a tree that is not its own repository, git would take
+# an outer one, where apply can skip every file and still exit 0.
+PATCH="$ROOT/packaging/pjsip_rtp_seq.patch"
+pj_apply() { GIT_CEILING_DIRECTORIES="$(dirname "$SRC")" git -C "$SRC" apply "$@" "$PATCH"; }
+pj_apply --reverse --check 2>/dev/null || pj_apply
+for file in stream.c txt_stream.c; do
+    grep -q "simple-phone:" "$SRC/pjmedia/src/pjmedia/$file" ||
+        { echo "$PATCH is not in $file of $SRC" >&2; exit 1; }
+done
 cd "$SRC"
 ./configure ${HOST_ARGS[@]+"${HOST_ARGS[@]}"} --prefix="$PREFIX" --disable-video \
     "${SSL_ARGS[@]}" CFLAGS="$FLAGS" CXXFLAGS="$FLAGS"
@@ -168,6 +182,7 @@ fi
 make dep
 make -j"$JOBS"
 make install
+cp "$PATCH" "$PREFIX/pjsip_rtp_seq.patch"  # what check_outputs compares
 # pjsua2.i plus our additions; next to it, so its %include lines resolve.
 INTERFACE="$SRC/pjsip-apps/src/swig/simple_phone_pjsua2.i"
 cat "$SRC/pjsip-apps/src/swig/pjsua2.i" "$ROOT/packaging/pjsua2_extra.i" > "$INTERFACE"

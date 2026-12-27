@@ -1,4 +1,4 @@
-# The documentation site. `docs/build.py` gathers the pages in build/docs and runs Zensical: `bash scripts/docs.sh`.
+# The documentation site. `scripts/docs.py` gathers the pages in build/docs and runs Zensical: `bash scripts/docs.sh`.
 [project]
 site_name = "simple-phone"
 site_url = "https://fabiohcsouza.github.io/simple-phone/"
@@ -38,7 +38,7 @@ nav = [
 
 [project.theme]
 name = "folio"
-custom_dir = "build/overrides"  # docs/build.py writes the release and the stars there
+custom_dir = "build/overrides"  # scripts/docs.py writes the release and the stars there
 icon.logo = "lucide/phone"
 
 [project.extra.folio]
@@ -47,7 +47,8 @@ pypi = "simple-phone"
 links = [
   { name = "Docs", href = "getting-started/" },
   { name = "Command line", href = "command-line/" },
-  { name = "Reference", href = "reference/" },
+  { name = "API", href = "reference/" },
+  { name = "About", href = "about/" },
 ]
 
 [project.plugins.mkdocstrings.handlers.python]

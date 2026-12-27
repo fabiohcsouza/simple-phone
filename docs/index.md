@@ -4,8 +4,9 @@ description: A SIP phone for testing calls, as a command and as a Python library
 template: home.html
 home:
   buttons:
-    - { label: Getting started, href: getting-started/ }
-    - { label: Reference, href: reference/ }
+    - { label: Get started, href: getting-started/, icon: lucide/rocket }
+    - { label: API, href: reference/, icon: lucide/code }
+    - { label: GitHub, href: "https://github.com/fabiohcsouza/simple-phone", icon: fontawesome/brands/github }
   terminal:
     - "$ simple-phone call 1002@127.0.0.1:5310"
     - "EARLY 180 Ringing"

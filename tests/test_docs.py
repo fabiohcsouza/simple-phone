@@ -1,4 +1,4 @@
-"""The documentation site: what docs/build.py gathers is complete and linked."""
+"""The documentation site: what scripts/docs.py gathers is complete and linked."""
 
 import ast
 import dataclasses
@@ -11,12 +11,14 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if not (ROOT / "docs" / "build.py").exists():  # the wheel tests copy only tests/
+if not (ROOT / "scripts" / "docs.py").exists():  # the wheel tests copy only tests/
     raise unittest.SkipTest("no docs/ here")
 
 import simple_phone  # noqa: E402
 
-spec = importlib.util.spec_from_file_location("docs_build", ROOT / "docs" / "build.py")
+spec = importlib.util.spec_from_file_location(
+    "docs_build", ROOT / "scripts" / "docs.py"
+)
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
 PAGES = build.gather()

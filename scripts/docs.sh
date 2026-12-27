@@ -6,4 +6,4 @@
 source "$(dirname "$0")/common.sh"
 require_uv
 (($#)) || set -- serve
-UV_PROJECT_ENVIRONMENT="$ROOT/build/docs-venv" exec uv run --python ">=3.12" --only-group docs --locked python docs/build.py "$@"
+UV_PROJECT_ENVIRONMENT="$ROOT/build/docs-venv" exec uv run --python ">=3.12" --only-group docs --locked python scripts/docs.py "$@"

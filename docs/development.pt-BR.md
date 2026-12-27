@@ -37,7 +37,7 @@ Só precisa do uv: as ferramentas (o grupo `docs`, Python 3.12 ou mais novo) vã
 
 O `.github/workflows/docs.yml` publica o site no GitHub Pages a cada push na `main` e uma vez por semana. Depois de uma release, rode-o à mão para mostrar a versão nova: `gh workflow run docs.yml`.
 
-`docs/build.py` junta as páginas em `build/docs`: `docs/index.md`, `docs/getting-started.md`, `docs/cli.md`, `CHANGELOG.md`, um guia para cada seção `##` de `docs/api.md`, uma página com `examples/api/` e a referência, que o mkdocstrings preenche a partir das docstrings. Uma seção `##` nova também entra no menu do `zensical.toml`, e um nome público novo em `REFERENCE` de `docs/build.py`; `tests/test_docs.py` falha até lá.
+`scripts/docs.py` junta as páginas em `build/docs`: `docs/index.md`, `docs/getting-started.md`, `docs/cli.md`, `CHANGELOG.md`, um guia para cada seção `##` de `docs/api.md`, uma página com `examples/api/` e a referência, que o mkdocstrings preenche a partir das docstrings. Uma seção `##` nova também entra no menu do `zensical.toml`, e um nome público novo em `REFERENCE` de `scripts/docs.py`; `tests/test_docs.py` falha até lá.
 
 ## Testes contra o Asterisk
 

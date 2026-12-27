@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-27
+
+- Did: `release.yml` is now `publish.yml`, and 0.1.42 takes the place of 0.1.41. Why: PyPI refused 0.1.41 (`invalid-publisher`), and its tag keeps the old workflow name.
+- Bug: `test_the_most_bytes_beside_the_largest_sdp` failed when two Docker networks came up → each interface adds ICE candidates to the SDP, and the message went over PJSIP's 4000 bytes → a size measured on one machine is no limit for the others; `PJSIP_MAX_PKT_LEN` is now 8000. `test_a_message_over_4000_bytes_goes_out_whole`.
+
 ## 2026-12-26
 
 - Did: the SIP trace takes the bytes of each message from a PJSIP module of our own (`captureSip()`), no longer from the text of the log; `SipMessage` has `data`, `body` and `bodies`. Why: part 1 of SIP-I, whose ISUP bodies are binary.

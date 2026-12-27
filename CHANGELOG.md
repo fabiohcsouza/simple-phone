@@ -1,6 +1,14 @@
 # Changelog
 
+## 0.1.42
+
+- The first version on PyPI after 0.1.39: it brings the changes of 0.1.40 and 0.1.41, below.
+- A SIP message can have 8000 bytes, up from 4000. On a machine with many network interfaces, ICE, SRTP and a large body could go over it: the INVITE failed with `PJSIP_EMSGTOOLONG`, and an answer was never sent.
+- The workflow that builds and publishes the wheels is now `publish.yml`.
+
 ## 0.1.41
+
+Not on PyPI: these changes come with 0.1.42.
 
 - `dial()`, `call()`, `dial_all()`, `answer()`, `reject()`, `hangup()`, `call.request()` and `phone.request()` take `bodies=`, a list of `Body`, to send binary bodies such as the ISUP of SIP-I, byte by byte, up to about 1000 bytes in a message. With the SDP, or more than one, the message is `multipart/mixed`, and each answer of a call has only its own.
 - `Call.Info`: an INFO in a call, with its `bodies`. It is answered 200; before, only DTMF, media control and trickle ICE were answered, and any other got `500 Unhandled by dialog usages`.
@@ -9,7 +17,7 @@
 
 ## 0.1.40
 
-Not on PyPI: these changes come with 0.1.41.
+Not on PyPI: these changes come with 0.1.42.
 
 - The SIP trace keeps every byte of a message: `message.body` (`bytes`) and `message.bodies`, a list of `Body` with `content_type`, `data` and `disposition`, also read the parts of a multipart. A message with a binary body, such as ISUP, was cut at its first NUL, and `call.trace.save()` failed on it.
 - `message.has_sdp`, and the `(SDP)` of the ladder, see an SDP inside a multipart. A header folded over several lines is read whole.

@@ -1419,6 +1419,12 @@ class EvidenceTest(unittest.IsolatedAsyncioTestCase):
                 await call._do(lambda native: native.hold())  # not waited for
                 self.assertFalse((await call.unhold()).held)
 
+    def cross(self, *holds):
+        """Start both holds with the engine busy: it then sends the two
+        re-INVITEs before it reads the network, so they always cross."""
+        busy = self.phone._run(time.sleep, 0.2)
+        return [asyncio.create_task(c) for c in (busy, *holds)][1:]
+
     async def test_holds_of_both_ends_that_cross(self):
         answered = []
 
@@ -1430,7 +1436,7 @@ class EvidenceTest(unittest.IsolatedAsyncioTestCase):
         async with self.phone.call(self.other.uri) as call:
             await asyncio.sleep(0.2)  # the far end gets the ACK
             far = answered[0]
-            events = await asyncio.gather(call.hold(), far.hold())
+            events = await asyncio.gather(*self.cross(call.hold(), far.hold()))
             self.assertTrue(all(e.held for e in events))
             codes = [m.code for m in call.trace]
             self.assertIn(491, codes)  # they did cross
@@ -1446,8 +1452,7 @@ class EvidenceTest(unittest.IsolatedAsyncioTestCase):
         async with self.phone.call(self.other.uri) as call:
             await asyncio.sleep(0.2)  # the far end gets the ACK
             far = answered[0]
-            near = asyncio.create_task(call.hold())
-            crossing = asyncio.create_task(far.hold())
+            near, crossing = self.cross(call.hold(), far.hold())
             await until(lambda: 491 in [m.code for m in call.trace])
             await far.hangup()
             with self.assertRaises(CallFailed):

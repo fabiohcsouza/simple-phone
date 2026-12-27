@@ -42,6 +42,7 @@ from .sdp import codec_names
 from .sip import SipMessage, dialog_state
 
 DEFAULT_CAPTURE, DEFAULT_PLAYBACK = -1, -2
+RTKIT = "/usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service"
 UNPUBLISH_WAIT = 1  # s, for the server to answer the last PUBLISH of an account
 CLOSING_LINES = 20  # of PJSIP's log kept while it closes
 LOST_DIRECTION = {1: "capture", 2: "playback"}  # pjmedia_dir
@@ -67,6 +68,15 @@ def quiet_stdout():
         os.dup2(saved, 1)
         os.close(saved)
         os.close(devnull)
+
+
+def keep_realtime_limit():
+    """Without RTKit installed, PipeWire (behind ALSA) reads its longest realtime
+    run as 0 and sets RLIMIT_RTTIME to that, for good. The kernel then kills the
+    process (SIGKILL) when it raises one of its threads to realtime for a moment,
+    as RCU_BOOST does on a busy machine."""
+    if sys.platform == "linux" and not os.path.exists(RTKIT):
+        os.environ.setdefault("DISABLE_RTKIT", "1")
 
 
 def check_devices(count, capture, playback):
@@ -296,6 +306,7 @@ class Endpoint:
     def __enter__(self):
         try:
             opt = self.config
+            keep_realtime_limit()  # before PJSIP opens ALSA
             with quiet_stdout():
                 self.lib.libCreate()
             self.created = True

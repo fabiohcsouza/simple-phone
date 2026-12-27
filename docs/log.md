@@ -4,6 +4,7 @@
 
 - Did: `release.yml` is now `publish.yml`, and 0.1.42 takes the place of 0.1.41. Why: PyPI refused 0.1.41 (`invalid-publisher`), and its tag keeps the old workflow name.
 - Bug: `test_the_most_bytes_beside_the_largest_sdp` failed when two Docker networks came up → each interface adds ICE candidates to the SDP, and the message went over PJSIP's 4000 bytes → a size measured on one machine is no limit for the others; `PJSIP_MAX_PKT_LEN` is now 8000. `test_a_message_over_4000_bytes_goes_out_whole`.
+- Bug: the test process died with SIGKILL now and then on a busy desktop → without RTKit installed, PipeWire's ALSA plugin sets `RLIMIT_RTTIME` to 0 for the whole process, and the kernel kills it when `RCU_BOOST` raises one of its threads to realtime for a moment (6 of 24 processes with that limit died on one crowded core, 0 of 24 without it) → `DISABLE_RTKIT` is set before PJSIP opens ALSA where RTKit does not exist. `test_opening_leaves_no_zero_limit_of_realtime`.
 
 ## 2026-12-26
 

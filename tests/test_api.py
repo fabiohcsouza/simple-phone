@@ -7,6 +7,7 @@ import errno
 import inspect
 import itertools
 import json
+import os
 import re
 import shutil
 import socket
@@ -2256,6 +2257,22 @@ class RoundTripTest(unittest.IsolatedAsyncioTestCase):
 
 
 class SyncPhoneTest(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "linux", "RLIMIT_RTTIME is Linux's")
+    def test_opening_leaves_no_zero_limit_of_realtime(self):
+        # In a process of its own: a hard limit never goes back up.
+        code = (
+            "import resource\n"
+            "from simple_phone import Phone\n"
+            "with Phone(local_port=5090, rtp_port=42000):\n"
+            "    print(resource.getrlimit(resource.RLIMIT_RTTIME)[1])\n"
+        )
+        env = {k: v for k, v in os.environ.items() if k != "DISABLE_RTKIT"}
+        done = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, env=env
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotEqual(done.stdout.split()[-1], "0")
+
     def test_same_api_without_await(self):
         with Phone(local("1001", "a", 46000), limits=Limits(max_calls=4)) as phone:
             other = phone.account(local("1002", "b", 46200))

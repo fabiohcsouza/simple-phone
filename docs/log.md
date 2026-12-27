@@ -6,6 +6,7 @@
 - Bug: `test_the_most_bytes_beside_the_largest_sdp` failed when two Docker networks came up → each interface adds ICE candidates to the SDP, and the message went over PJSIP's 4000 bytes → a size measured on one machine is no limit for the others; `PJSIP_MAX_PKT_LEN` is now 8000. `test_a_message_over_4000_bytes_goes_out_whole`.
 - Did: the documentation site, built from the Markdown of this repository and the docstrings (`scripts/docs.sh`, `docs/build.py`), with every public name described and the shared theme zensical-folio 0.0.1. Why: issue 35.
 - Did: zensical-folio 0.0.4, from PyPI in place of the git tag: appearance panel, footer, previous and next at the end of each page, the three faults reported for 0.0.1 fixed, syntax colors in code blocks, and nested docstrings in the reference keep their indent.
+- Did: `[project.urls]` points Homepage, Documentation and Changelog to the site, Repository and Issues to GitHub. Why: issue 35.
 - Did: `docs.yml` publishes the site to GitHub Pages, and 0.1.43 brings the fix of the SIGKILL below. Why: issue 35, and the 0.1.42 tag was made before the fix.
 - Did: `tests/test_examples.py` runs the ten examples that need no PBX, sound card or speech model, and CI runs when only `examples/api/` changes. Why: nothing failed when an example stopped working.
 - Bug: `docs/api.md` did not say that the phone always sets `max_calls` to 128, and left out fields of four events → the tables were written by hand, away from the code → the reference comes from the docstrings.

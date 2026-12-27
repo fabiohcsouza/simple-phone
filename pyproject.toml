@@ -25,6 +25,13 @@ classifiers = [
     "Topic :: Communications :: Internet Phone",
 ]
 
+[project.urls]
+Homepage = "https://fabiohcsouza.github.io/simple-phone/"
+Documentation = "https://fabiohcsouza.github.io/simple-phone/"
+Repository = "https://github.com/fabiohcsouza/simple-phone"
+Changelog = "https://fabiohcsouza.github.io/simple-phone/changelog/"
+Issues = "https://github.com/fabiohcsouza/simple-phone/issues"
+
 [project.scripts]
 simple-phone = "simple_phone.cli:main"
 

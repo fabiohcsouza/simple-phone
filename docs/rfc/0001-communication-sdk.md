@@ -243,7 +243,7 @@ Checked on 2026-12-19 on PyPI and GitHub's repository search. No trademark searc
 
 **Decision (2026-12-19): none of these names was accepted.** The project keeps the name simple-phone until a new candidate is proposed and approved.
 
-What any rename touches: the distribution name on PyPI, the Python package and imports (`simple_phone`), the command (`simple-phone`), the wheel names, PyPI trusted publishing (tied to the project name), the repository and badge URLs, the docs and examples, the skill (`npx skills add oornnery/simple-phone`) and every consumer.
+What any rename touches: the distribution name on PyPI, the Python package and imports (`simple_phone`), the command (`simple-phone`), the wheel names, PyPI trusted publishing (tied to the project name), the repository and badge URLs, the docs and examples, the skill (`npx skills add fabiohcsouza/simple-phone`) and every consumer.
 
 Proposed transition, once a name is chosen:
 

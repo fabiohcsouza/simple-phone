@@ -1,11 +1,11 @@
 # simple-phone
 
-[![CI](https://github.com/oornnery/simple-phone/actions/workflows/ci.yml/badge.svg)](https://github.com/oornnery/simple-phone/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/oornnery/simple-phone)](https://github.com/oornnery/simple-phone/releases/latest)
+[![CI](https://github.com/fabiohcsouza/simple-phone/actions/workflows/ci.yml/badge.svg)](https://github.com/fabiohcsouza/simple-phone/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/fabiohcsouza/simple-phone)](https://github.com/fabiohcsouza/simple-phone/releases/latest)
 [![PyPI](https://img.shields.io/pypi/v/simple-phone)](https://pypi.org/project/simple-phone/)
 [![Python](https://img.shields.io/pypi/pyversions/simple-phone)](https://pypi.org/project/simple-phone/)
 [![Downloads](https://img.shields.io/pypi/dm/simple-phone)](https://pypistats.org/packages/simple-phone)
-[![License](https://img.shields.io/pypi/l/simple-phone)](https://github.com/oornnery/simple-phone/blob/main/LICENSE)
+[![License](https://img.shields.io/pypi/l/simple-phone)](https://github.com/fabiohcsouza/simple-phone/blob/main/LICENSE)
 
 *[English](README.md)*
 
@@ -155,8 +155,8 @@ O resto da API: [docs/api.pt-BR.md](docs/api.pt-BR.md). Exemplos que rodam numa 
 Instale com o [`skills`](https://github.com/vercel-labs/skills), que a encontra neste repositório e a liga aos agentes que você escolher (Claude Code, Codex, Cursor e outros):
 
 ```bash
-npx skills add oornnery/simple-phone        # este projeto
-npx skills add oornnery/simple-phone -g     # seu usuário: todos os projetos
+npx skills add fabiohcsouza/simple-phone        # este projeto
+npx skills add fabiohcsouza/simple-phone -g     # seu usuário: todos os projetos
 ```
 
 `-a claude-code` escolhe o agente sem perguntar. Sem Node, copie a pasta você mesmo: `skills/simple-phone/` vai para `~/.claude/skills/` (todos os projetos) ou para `.claude/skills/` em um projeto. No app do Claude, compacte a pasta `simple-phone` em um zip e envie o zip onde você gerencia as skills.

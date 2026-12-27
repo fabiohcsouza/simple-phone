@@ -1,11 +1,11 @@
 # simple-phone
 
-[![CI](https://github.com/oornnery/simple-phone/actions/workflows/ci.yml/badge.svg)](https://github.com/oornnery/simple-phone/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/oornnery/simple-phone)](https://github.com/oornnery/simple-phone/releases/latest)
+[![CI](https://github.com/fabiohcsouza/simple-phone/actions/workflows/ci.yml/badge.svg)](https://github.com/fabiohcsouza/simple-phone/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/fabiohcsouza/simple-phone)](https://github.com/fabiohcsouza/simple-phone/releases/latest)
 [![PyPI](https://img.shields.io/pypi/v/simple-phone)](https://pypi.org/project/simple-phone/)
 [![Python](https://img.shields.io/pypi/pyversions/simple-phone)](https://pypi.org/project/simple-phone/)
 [![Downloads](https://img.shields.io/pypi/dm/simple-phone)](https://pypistats.org/packages/simple-phone)
-[![License](https://img.shields.io/pypi/l/simple-phone)](https://github.com/oornnery/simple-phone/blob/main/LICENSE)
+[![License](https://img.shields.io/pypi/l/simple-phone)](https://github.com/fabiohcsouza/simple-phone/blob/main/LICENSE)
 
 *[Português](README.pt-BR.md)*
 
@@ -155,8 +155,8 @@ The rest of the API: [docs/api.md](docs/api.md). Examples that run on one machin
 Install it with [`skills`](https://github.com/vercel-labs/skills), which finds it in this repository and links it to the agents you pick (Claude Code, Codex, Cursor and others):
 
 ```bash
-npx skills add oornnery/simple-phone        # this project
-npx skills add oornnery/simple-phone -g     # your user: every project
+npx skills add fabiohcsouza/simple-phone        # this project
+npx skills add fabiohcsouza/simple-phone -g     # your user: every project
 ```
 
 `-a claude-code` picks the agent without asking. Without Node, copy the folder yourself: `skills/simple-phone/` goes to `~/.claude/skills/` (every project) or to `.claude/skills/` in one project. In the Claude app, zip the `simple-phone` folder and upload the zip where you manage skills.

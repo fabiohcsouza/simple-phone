@@ -509,8 +509,8 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
 
         @self.other.on(AsyncPhone.Incoming)
         async def ring(event):
-            await event.call.answer(180, bodies=[acm])
             given.append(event.call)
+            await event.call.answer(180, bodies=[acm])
 
         call = await self.phone.dial(self.other.uri)
         await until(lambda: any(m.code == 180 for m in call.history))
@@ -557,8 +557,8 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
 
         @self.other.on(AsyncPhone.Incoming)
         async def answer(event):
+            incoming.append(event.call)  # before the caller can see the answer
             await event.call.answer(media="echo")
-            incoming.append(event.call)
 
         for with_bodies in (True, False):
             call = await self.phone.dial(self.other.uri)

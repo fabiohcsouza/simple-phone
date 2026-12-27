@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simple-phone"
-version = "0.1.44"
+version = "0.1.45"
 description = "SIP test phone in Python (async API) with PJSUA2 bundled"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -63,7 +63,7 @@ dev = [
 docs = [
     "mkdocstrings-python>=2.0.12; python_version >= '3.12'",
     "ruff>=0.17.5; python_version >= '3.12'",  # breaks the long signatures of the reference
-    "zensical-folio==0.0.6; python_version >= '3.12'",
+    "zensical-folio==0.0.9; python_version >= '3.12'",
 ]
 
 [tool.uv]

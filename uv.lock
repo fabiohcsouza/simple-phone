@@ -1073,7 +1073,7 @@ wheels = [
 
 [[package]]
 name = "simple-phone"
-version = "0.1.44"
+version = "0.1.45"
 source = { editable = "." }
 dependencies = [
     { name = "rich" },
@@ -1124,7 +1124,7 @@ dev = [
 docs = [
     { name = "mkdocstrings-python", marker = "python_full_version >= '3.12'", specifier = ">=2.0.12" },
     { name = "ruff", marker = "python_full_version >= '3.12'", specifier = ">=0.17.5" },
-    { name = "zensical-folio", marker = "python_full_version >= '3.12'", specifier = "==0.0.6" },
+    { name = "zensical-folio", marker = "python_full_version >= '3.12'", specifier = "==0.0.9" },
 ]
 
 [[package]]
@@ -1389,14 +1389,14 @@ wheels = [
 
 [[package]]
 name = "zensical-folio"
-version = "0.0.6"
+version = "0.0.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "zensical" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2c/41/02b686865a72e3443d9609bc5b4020cff0f5df66732f4ba0b516f94900f9/zensical_folio-0.0.6.tar.gz", hash = "sha256:e68552eec6d18e85f49b9ab40f3c5ee82f720fc396a7a753b8c3395ad5535787", size = 91928, upload-time = "2026-12-27T18:22:41.181Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/ce/37f95c16278426d8ad35878fd6cbf3f522b89e4f8f547ad871282181490b/zensical_folio-0.0.9.tar.gz", hash = "sha256:e885a5a3431990c58f7cbef97b76b4fb9a44606ba7b6dc47b9c4b688d9293970", size = 95550, upload-time = "2026-12-27T21:01:24.153Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6e/6d/08be5481c7596e4fc90cec03f17cbef98d1826f7b2aaf25c08808a86db86/zensical_folio-0.0.6-py3-none-any.whl", hash = "sha256:a9260b098f5b0accefa32aa6b83db383be576091eda5579d8611d2ba4fad5674", size = 101339, upload-time = "2026-12-27T18:22:39.897Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/80/29eb77e45f0af5f96d14adefdf1146078262147e90eddcff0dde98b20b7d/zensical_folio-0.0.9-py3-none-any.whl", hash = "sha256:e7396832e15ed1fb37c5752ab2654761e352671aad2a2f1635bc03c76ac280b7", size = 105600, upload-time = "2026-12-27T21:01:23.016Z" },
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.44
+## 0.1.45
 
 - `call.reply_bodies(bodies)`: `Body`s for the responses the library sends on its own, at any time during the call: the `200` to a BYE or a CANCEL it receives, and the `487` that ends its INVITE. One body goes alone, two or more are `multipart/mixed`, with the limit of `bodies=`. This is the RLC of SIP-I: the side that will receive the BYE gives the body, the other side reads it in the `200` to its BYE.
 - `auto_ringing` setting: `False` sends no `180 Ringing` for an incoming INVITE; the application answers with `call.answer(180, bodies=[...])`, the ACM of SIP-I, and the call goes on ringing.

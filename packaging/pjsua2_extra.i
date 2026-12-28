@@ -214,6 +214,16 @@ std::string redirectTarget(int call_id)
     return std::string(uri, len > 0 ? len : 0);
 }
 
+// Our tag in the dialog of a call: the two legs of a call share the Call-ID.
+std::string localTag(int call_id)
+{
+    pjsip_inv_session *inv = pjsua_var.calls[call_id].inv;
+    if (!inv)
+        return std::string();
+    const pj_str_t &tag = inv->dlg->local.info->tag;
+    return std::string(tag.ptr, tag.slen);
+}
+
 // The PUBLISH session of an account, 0 when it has none: PJSUA drops it when
 // the server refuses, and says which account in no callback nor log line.
 long long publishSession(int acc_id)
@@ -660,7 +670,7 @@ static void simple_phone_keep_sdp(pjsip_msg *msg)
 
 // Bodies the application gave (setReplyBodies) for the responses PJSIP sends
 // by itself: the 200 to a BYE or a CANCEL, and the 487 to an INVITE, keyed by
-// Call-ID. The hook below copies them into the pool of each message; the map
+// dialog: "Call-ID local-tag", the To tag of those responses. The hook below copies them into the pool of each message; the map
 // is written from the engine thread and read under its lock.
 struct ReplyBody {
     std::string type, data, disposition;
@@ -699,12 +709,15 @@ static pj_status_t simple_phone_add_reply(pjsip_tx_data *tdata)
 {
     pjsip_msg *msg = tdata->msg;
     const pjsip_cid_hdr *cid = PJSIP_MSG_CID_HDR(msg);
+    const pjsip_to_hdr *to = PJSIP_MSG_TO_HDR(msg);
     std::vector<ReplyBody> given;
-    if (!cid || !simple_phone_is_reply(msg))
+    if (!cid || !to || !simple_phone_is_reply(msg))
         return PJ_SUCCESS;
     {
         std::lock_guard<std::mutex> guard(reply_lock);
-        const auto found = reply_bodies.find(std::string(cid->id.ptr, cid->id.slen));
+        const auto found = reply_bodies.find(
+            std::string(cid->id.ptr, cid->id.slen) + ' ' +
+            std::string(to->tag.ptr, to->tag.slen));
         if (found == reply_bodies.end())
             return PJ_SUCCESS;
         given = found->second;
@@ -824,13 +837,13 @@ int captureSip(PyObject *listener)
 }
 %}
 
-// setReplyBodies(call_id, bodies) keeps, for the call with that Call-ID, the
+// setReplyBodies(dialog, bodies) keeps, for the dialog "Call-ID local-tag", the
 // bodies of the responses PJSIP sends by itself; each is (content_type, bytes,
-// disposition). An empty list takes them away. clearReplyBodies(call_id) does
+// disposition). An empty list takes them away. clearReplyBodies(dialog) does
 // the same at the end of the call.
 %nothread setReplyBodies;
 %inline %{
-PyObject *setReplyBodies(const std::string &call_id, PyObject *bodies)
+PyObject *setReplyBodies(const std::string &dialog, PyObject *bodies)
 {
     PyObject *items = PySequence_Fast(bodies, "bodies must be a list");
     if (!items)
@@ -861,17 +874,17 @@ PyObject *setReplyBodies(const std::string &call_id, PyObject *bodies)
     {
         std::lock_guard<std::mutex> guard(reply_lock);
         if (kept.empty())
-            reply_bodies.erase(call_id);
+            reply_bodies.erase(dialog);
         else
-            reply_bodies[call_id] = kept;
+            reply_bodies[dialog] = kept;
     }
     Py_DECREF(items);
     Py_RETURN_NONE;
 }
 
-void clearReplyBodies(const std::string &call_id)
+void clearReplyBodies(const std::string &dialog)
 {
     std::lock_guard<std::mutex> guard(reply_lock);
-    reply_bodies.erase(call_id);
+    reply_bodies.erase(dialog);
 }
 %}

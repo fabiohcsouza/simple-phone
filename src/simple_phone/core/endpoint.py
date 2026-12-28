@@ -989,10 +989,8 @@ class Endpoint:
         report = call.report()
         call.release_media()
         identity = call.identity()
-        # Both legs of a call share the Call-ID: only the one that gave the
-        # bodies clears them, and it sends its answers before it ends.
-        if call.replied and identity["call_id"]:
-            pj.clearReplyBodies(identity["call_id"])
+        if call.replied:  # its answers are sent before it ends
+            pj.clearReplyBodies(call.replied)
         del self.calls[call.ref]
         self.emit(C.Ended, report=Report.parse(report), **identity)
 

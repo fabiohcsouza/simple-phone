@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.46
+
+- `call.reply_bodies(bodies)`: when both ends of a call are in the same process, each keeps its own bodies; before, one end replaced or cleared the other's.
+
 ## 0.1.45
 
 - `call.reply_bodies(bodies)`: `Body`s for the responses the library sends on its own, at any time during the call: the `200` to a BYE or a CANCEL it receives, and the `487` that ends its INVITE. One body goes alone, two or more are `multipart/mixed`, with the limit of `bodies=`. This is the RLC of SIP-I: the side that will receive the BYE gives the body, the other side reads it in the `200` to its BYE.

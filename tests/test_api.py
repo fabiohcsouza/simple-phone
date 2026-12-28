@@ -566,6 +566,8 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
             far = incoming[-1]
             if with_bodies:
                 await far.reply_bodies([rel])  # any time during the call
+                # the other leg is in this process too, with the same Call-ID
+                await call.reply_bodies([isup(b"mine")])
             await call.hangup()
             await far.ended(timeout=5)  # the caller ends before its BYE is answered
             answered = next(

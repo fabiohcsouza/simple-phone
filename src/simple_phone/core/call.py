@@ -247,7 +247,7 @@ class Call(pj.Call):
         self.recording = None
         self.ending = None  # (ended_by, end_reason), once somebody ended it
         self.end_cause = None  # the Reason header of the BYE or CANCEL
-        self.replied = False  # set_reply_bodies() gave bodies for its answers
+        self.replied = None  # the dialog set_reply_bodies() gave bodies for
         self.tx = []  # links of the current source (echo, mic, wav)
         self.speaker = None  # link to the playback device, when listening
         self.streams_out = []  # StreamPorts connected to this call (say)
@@ -896,10 +896,10 @@ class Call(pj.Call):
         200 to a BYE or a CANCEL it receives, and the 487 to its INVITE. They
         stay until the call ends; none: from now on, no body."""
         bodies = checked_bodies(bodies)  # a refused one leaves the call as it was
-        info = self.getInfo()  # the Call-ID; the dialog is the key
-        self.replied = True
+        info = self.getInfo()
+        self.replied = f"{info.callIdString} {pj.localTag(info.id)}"
         pj.setReplyBodies(
-            info.callIdString,
+            self.replied,
             [(b.content_type, b.data, b.disposition) for b in bodies],
         )
 
